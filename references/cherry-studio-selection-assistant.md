@@ -363,6 +363,29 @@ t('selection.action.prompt.refine', { text: action.selectedText ?? '' })
 - 搜索弹窗与预置引擎：https://raw.githubusercontent.com/CherryHQ/cherry-studio/main/src/renderer/pages/settings/SelectionAssistantSettings/components/SelectionActionSearchModal.tsx
 - 模型跳转：https://raw.githubusercontent.com/CherryHQ/cherry-studio/main/src/renderer/pages/settings/SelectionAssistantSettings/components/SelectionActionModelSettings.tsx
 - 选择动作工具函数：https://raw.githubusercontent.com/CherryHQ/cherry-studio/main/src/renderer/utils/selectionAction.ts
+## macOS 辅助功能权限方案（2026-11-15 调研）
+
+Cherry Studio 的 macOS 权限流程：
+
+- 权限归属是 **Cherry Studio.app 自己**；selection-hook 作为主进程 native addon 运行，不另起 helper app。
+- 启动/激活时用 `systemPreferences.isTrustedAccessibilityClient(false)` 静默检查（selection-hook 对应 `AXIsProcessTrusted()`），未授权就抛错，不弹系统框。
+- 用户在设置里打开划词助手开关时，如果未授权，弹出应用内 `MacProcessTrustHintModal`，说明需要辅助功能权限。
+- 只有用户点弹窗里的「去设置」才调用 `systemPreferences.isTrustedAccessibilityClient(true)`（对应 `AXIsProcessTrustedWithOptions(prompt: true)`），同时打开系统设置辅助功能页。
+- 用户授权后重新打开开关；启动过程不会重复请求权限。
+
+由此得到两条结论：
+
+1. 每次启动弹窗的原因是本项目 helper 每次启动都调用带 prompt 的检查；Cherry 在启动路径上只用无 prompt 检查。
+2. Cherry 能跨更新保留授权，是因为权限属于签名稳定的 Cherry Studio.app。本项目 helper 是每次从源码构建的 ad-hoc app，cdhash 随重建变化，TCC 授权随之失效；要完全达到 Cherry 的体验，需要 Developer ID 稳定签名、预编译签名 helper，或把权限归属改到 DSH 主应用。
+
+参考：
+
+- selection-hook macOS trust 方法：https://github.com/0xfullex/selection-hook/blob/main/src/mac/selection_hook.mm
+- Cherry 权限 IPC：https://github.com/CherryHQ/cherry-studio/blob/main/src/main/ipc/handlers/system.ts
+- Cherry 设置页：https://github.com/CherryHQ/cherry-studio/blob/main/src/renderer/pages/settings/SelectionAssistantSettings/SelectionAssistantSettings.tsx
+- Cherry 权限提示弹窗：https://github.com/CherryHQ/cherry-studio/blob/main/src/renderer/pages/settings/SelectionAssistantSettings/components/MacProcessTrustHintModal.tsx
+- Cherry macOS 激活检查：https://github.com/CherryHQ/cherry-studio/blob/main/src/main/services/selection/SelectionService.ts
+
 - selection-hook README：https://unpkg.com/selection-hook@2.1.2/README.md
 - selection-hook API：https://unpkg.com/selection-hook@2.1.2/docs/API.md
 - 官方中文文档（v1.x 口径）：https://docs.cherryai.com.cn/cherry-studio/preview/selection-assistant.md

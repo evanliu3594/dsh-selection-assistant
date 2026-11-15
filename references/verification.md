@@ -512,3 +512,35 @@ Windows 仍待实机验收：pin 叠窗的真实鼠标交互、多屏混合 DPI�
 - 在真实 ToDesk/远程桌面会话中测试 macOS 目标应用；合成测试覆盖了事件形态，真实远程工具的注入时序仍需实机确认。
 - 重建 app 后需要在系统设置重新添加 SelectionAssistant 的辅助功能授权。
 - Intel slice 已构建；本机没有 Rosetta，未实际运行 x86_64 slice。
+
+## 16. macOS 0.2.5 启动权限提示修复（2026-11-15）
+
+执行环境：macOS 27.2 arm64、Swift 6.4.2、DSH 桌面版。
+
+### 16.1 根因
+
+`AppController.checkPermission` 在每个 helper 进程首次调用时把 `AXIsProcessTrustedWithOptions` 的 prompt 设为 true。DSH 每次启动都会拉起新的 helper 进程；TCC 未授权时，macOS 每次都显示辅助功能权限框。
+
+现场证据：
+
+- app 构建时间停在 2026-11-14 15:14，11 月 15 日多次启动没有重建 app。
+- helper 日志从 2026-11-14 19:19 起每次启动都是 `缺少辅助功能权限，等待用户授权`。
+- `/selection-assistant/state` 返回 `accessibility: denied`。
+
+### 16.2 修复
+
+启动检查改为 `Permissions.accessibilityTrusted(prompt: false)`，与 Cherry Studio 的 `isTrustedAccessibilityClient(false)` 对齐。设置卡继续提供「打开辅助功能设置」，用户主动授权后 helper 每 1.5 秒静默复查并安装 event tap。
+
+### 16.3 验证
+
+- 源码检查：macOS Sources 中唯一调用为 `prompt: false`，没有其他会弹 TCC 框的调用。
+- `sh scripts/build-macos-helper.sh --universal` PASS；app 0.2.5，`x86_64 + arm64`，codesign PASS。
+- `node scripts/verify-macos-helper.mjs --skip-build` PASS：selftest、LaunchServices、预览 SSE、健康退出；未授权时正常返回 error 帧，没有自动权限弹窗。
+- 通用门 `probe`、`verify-host`、`verify-client-bundle`、`verify-lang` PASS。
+- `helper/SelectionAssistant.ps1` 仍为 UTF-8 with BOM，版本 0.2.5。
+
+### 16.4 限制
+
+- 当前 app 仍需要用户手动添加辅助功能授权；这是 TCC 的限制。
+- 本机没有有效 code signing identity，helper 是 ad-hoc 签名；每次重建 app 都必须重新授权。Cherry Studio 的授权归签名稳定的主应用，更新后无需重新授权；本项目要完全达到该体验，需要 Developer ID 稳定签名、预编译签名 helper，或把权限归属改到 DSH 主应用。
+- 真实启动时不再自动弹框，仍需用户在实机确认。

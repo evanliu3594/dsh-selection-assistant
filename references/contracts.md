@@ -280,10 +280,10 @@ macOS helper 还接受只在开发/验证时使用的命令行参数（直跑内
 
 ```
 --selftest --config <helper-config.json> --screenshot-dir <dir>   # 不装 tap、不连宿主，渲染窗口并写 selftest-result.json
---no-permission-prompt                                            # 不弹系统授权框，仍上报 error 并持续复查
+--no-permission-prompt                                            # 兼容保留；启动检查已始终静默，仍上报 error 并持续复查
 ```
 
-通过 `open` 启动时改成 UserDefaults 键：`SuppressPermissionPrompt` 等价 `--no-permission-prompt`，`ScreenshotDir` 等价 `--screenshot-dir`。
+通过 `open` 启动时改成 UserDefaults 键：`SuppressPermissionPrompt` 等价 `--no-permission-prompt`，`ScreenshotDir` 等价 `--screenshot-dir`。正常启动的权限检查始终静默；用户从设置页主动打开系统设置后授权。
 
 `helper-config.json`：
 

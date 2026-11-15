@@ -1131,7 +1131,7 @@ function Invoke-SelfTestTick {
 # Command prompts / status line helpers
 # ---------------------------------------------------------------------------
 
-function Get-Version { return '0.2.4' }
+function Get-Version { return '0.2.5' }
 
 # ---------------------------------------------------------------------------
 # Main pump

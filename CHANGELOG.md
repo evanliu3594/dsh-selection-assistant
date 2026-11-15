@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.2.5 (2026-11-15)
+
+修复 macOS 每次启动重复弹出辅助功能权限提示。
+
+### 修复
+
+- macOS helper 启动时的权限检查改为静默 `AXIsProcessTrusted`，不再调用带 prompt 的 `AXIsProcessTrustedWithOptions`。
+- 辅助功能授权由设置页的「打开辅助功能设置」按钮引导；用户主动打开系统设置并添加 SelectionAssistant.app。
+- 对齐 Cherry Studio 的 macOS 行为：启动只做静默检查，授权请求不随每次 DSH 启动重复出现。
+
+### 说明
+
+- 本项目 macOS helper 是 ad-hoc 签名；重新构建 app 会改变签名，仍需重新授权。Cherry Studio 使用签名稳定的主应用，因此更新后可保留授权。
+- 本机没有可用的 Developer ID 签名身份；稳定签名作为后续发布事项。
+
+### 验证
+
+- 在辅助功能为 denied 的状态下启动 helper：日志记录「缺少辅助功能权限」，系统权限弹窗不再自动出现。
+- 设置页仍显示未授权状态，并提供「打开辅助功能设置」按钮。
+- macOS universal app 构建到 0.2.5，codesign PASS；`verify-macos-helper --skip-build`、预览 SSE、通用门 PASS；当前权限仍为 denied，需要手动授权。
+
 ## 0.2.4 (2026-11-13)
 
 修复远程控制 / 合成输入下无法触发、取词失败。

@@ -101,7 +101,6 @@ final class AppController {
     private var signalSources: [DispatchSourceSignal] = []
     private var shuttingDown = false
     private var tapInstalled = false
-    private var permissionPrompted = false
     private var permissionDeniedReported = false
     private var tapErrorReported = false
     private var nextPermissionCheck: TimeInterval = 0
@@ -923,12 +922,10 @@ final class AppController {
 
     private func checkPermission(initial: Bool) {
         guard !tapInstalled, !shuttingDown else { return }
-        var prompt = false
-        if !permissionPrompted {
-            prompt = !options.noPermissionPrompt
-            permissionPrompted = true
-        }
-        let trusted = Permissions.accessibilityTrusted(prompt: prompt)
+        // Match Cherry Studio's macOS flow: startup checks stay silent. The user
+        // grants permission from the settings card; prompting here made macOS
+        // show the TCC dialog on every DSH launch while access was denied.
+        let trusted = Permissions.accessibilityTrusted(prompt: false)
         if trusted {
             if monitor.installed {
                 tapInstalled = true

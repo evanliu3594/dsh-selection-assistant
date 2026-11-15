@@ -90,7 +90,7 @@ node scripts/verify-host-macos.mjs      # 真实 HelperManager 启动 app + 预�
 
 ## 6. 当前状态
 
-0.2.4 在 0.2.3 基础上修复远程控制/合成输入下的触发与取词。Windows 实机已验证，已推送 `main`（`ff306c0`）；macOS 端补上远程注入 Ctrl 与 AX 取词兜底，验证见下。0.2.3 新增翻译语言设置与本地预判；0.2.2 新增 Windows PowerShell 5.1 兜底；0.2.1 已合并到 `main`，并已安装进 desktop profile（Windows 实机，`application: applied`）。Windows 0.1.0 行为保留，0.2.1 新增结果窗几何固化与多窗口堆叠，两端均已实现。
+0.2.5 修复 macOS 每次 DSH 启动重复弹辅助功能权限提示：helper 启动检查改为静默模式，权限由设置页引导用户主动授予。0.2.4 在 0.2.3 基础上修复远程控制/合成输入下的触发与取词；Windows 实机已验证，已推送 `main`（`ff306c0`），macOS 端补上远程注入 Ctrl 与 AX 取词兜底，验证见下。0.2.3 新增翻译语言设置与本地预判；0.2.2 新增 Windows PowerShell 5.1 兜底；0.2.1 已合并到 `main`，并已安装进 desktop profile（Windows 实机，`application: applied`）。Windows 0.1.0 行为保留，0.2.1 新增结果窗几何固化与多窗口堆叠，两端均已实现。
 
 macOS 验证结果（2026-11-06，macOS 27.2 arm64、Swift 6.4.2）：
 
@@ -142,6 +142,14 @@ macOS 0.2.4 远程注入验证（2026-11-14，macOS 27.2 arm64、Swift 6.4.2）�
 - `⌘C` 取不到文字时，追加读取前台元素的 `kAXSelectedTextAttribute`；合成测试取到 95 字符。
 - 构建：`sh scripts/build-macos-helper.sh --universal` PASS；app 版本 0.2.4，`x86_64 + arm64`，codesign PASS。
 - `verify-macos-helper --skip-build` PASS（selftest、预览 SSE、健康退出）；重建后辅助功能授权为 false，需人工重新添加。
+
+macOS 0.2.5 权限提示修复（2026-11-15，macOS 27.2 arm64、Swift 6.4.2）：
+
+- 根因：helper 每次启动都调用 `AXIsProcessTrustedWithOptions(prompt: true)`；TCC 未授权时每次 DSH 启动都会重新弹系统框。
+- 修复：启动检查改为 `AXIsProcessTrusted` 静默检查；权限由设置卡「打开辅助功能设置」引导用户主动添加。
+- 对照 Cherry Studio：主应用签名稳定，启动只查 `isTrustedAccessibilityClient(false)`，用户主动开启或点「去设置」时才请求权限。本项目 helper 是 ad-hoc 签名，重建后仍需重新授权。
+- 本机 `security find-identity -v -p codesigning` 为 0 个有效身份，无法实现稳定签名；后续发布需 Developer ID 或改变权限归属架构。
+- app 0.2.5 universal 构建、codesign、`verify-macos-helper --skip-build`、`probe`、`verify-host`、`verify-client-bundle`、`verify-lang` PASS；未授权状态只上报 error，不再自动弹 TCC 框。
 
 macOS 0.2.3 兼容验证（2026-11-10，macOS 27.2 arm64、Swift 6.4.2、Node 26.13.0）：
 

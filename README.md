@@ -55,13 +55,13 @@ dsh plugin --profile desktop add https://github.com/evanliu3594/dsh-selection-as
 
 ### macOS 辅助功能授权
 
-macOS 需要「辅助功能」权限才能监听全局事件并发送 ⌘C。第一次启动时 helper 会弹出系统授权提示：
+macOS 需要「辅助功能」权限才能监听全局事件并发送 ⌘C。helper 启动时只静默检查权限，不自动弹系统授权框。未授权时，设置 → 划词助手的状态卡会显示提示：
 
-1. 打开 系统设置 → 隐私与安全性 → 辅助功能；
-2. 勾选 `SelectionAssistant`（列表里可能显示为“划词助手”；如果列表里没有，点 `+` 选择 `helper/macos/bin/SelectionAssistant.app`，不要选 app 里的内层二进制）；
+1. 点状态卡的「打开辅助功能设置」；
+2. 在 系统设置 → 隐私与安全性 → 辅助功能 中勾选 `SelectionAssistant`（列表里可能显示为“划词助手”；如果列表里没有，点 `+` 选择 `helper/macos/bin/SelectionAssistant.app`，不要选 app 里的内层二进制）；
 3. 回到 DSH，状态卡应在 2 秒内变为「运行中」；没有变化时点「重启助手」。
 
-权限按「负责进程」判定：辅助功能授权属于 `SelectionAssistant.app` 自己，给 DeepSeek Harness 授权不会让助手获得权限。设置页状态卡提供「打开辅助功能设置」按钮。重新编译 helper 会改变 ad-hoc 签名，系统可能要求重新勾选。
+权限按「负责进程」判定：辅助功能授权属于 `SelectionAssistant.app` 自己，给 DeepSeek Harness 授权不会让助手获得权限。重新编译 helper 会改变 ad-hoc 签名，需要重新授权。启动时不再自动弹系统框，避免每次启动 DSH 都重复提示。
 
 ## 使用
 
@@ -138,7 +138,7 @@ macOS:   ~/.dsh/selection-assistant/
 - 取词优先使用剪贴板；macOS 在模拟 ⌘C 失败时会回退读取辅助功能选区。远程控制软件注入的输入已按用户输入处理；剪贴板被占用或应用不暴露选区时可能取不到文本。
 - 应用过滤在 Windows 按进程名匹配，在 macOS 按应用名、Bundle ID 或可执行文件名匹配。
 - macOS 从 App Store 或部分沙箱应用取词时，系统可能忽略模拟的 ⌘C。
-- macOS 重新编译 helper 后，辅助功能授权可能需要重新勾选。
+- macOS helper 每次重新编译都会改变 ad-hoc 签名，辅助功能授权需要重新添加；启动检查本身不再自动弹权限框。
 - 高级区「预览工具栏」需要助手进程正在运行。
 - macOS 宿主退出后，助手通过 `/v1/health` 检测到宿主消失并在约 6 秒内退出。
 - 不支持 Cherry Studio 的「Ask Agent / 引用到对话」动作；本插件的结果窗不回到 DSH 会话里。
@@ -152,7 +152,8 @@ macOS:   ~/.dsh/selection-assistant/
 |---|---|
 | 设置里没有「划词助手」入口 | 完整重启 DSH；设置页由启动时装配的浏览器产物提供，刷新页面不够 |
 | Windows 状态卡提示找不到 PowerShell | 设置 → 高级 → 助手路径，填 `(Get-Command pwsh).Source` 的输出；没有 PowerShell 7 时填 `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe` |
-| macOS 状态卡提示「需要辅助功能权限」 | 点「打开辅助功能设置」，勾选 SelectionAssistant（可能显示“划词助手”）；不行就重启助手 |
+| macOS 状态卡提示「需要辅助功能权限」 | 点「打开辅助功能设置」，勾选 SelectionAssistant（可能显示“划词助手”）；权限已勾选仍失败时删除旧条目并重新添加；不行就重启助手 |
+| 每次启动 DSH 都弹辅助功能提示 | 0.2.5 起启动只静默检查；确认 helper app 已是 0.2.5，必要时重启助手。旧版 helper 会在每次启动时请求权限 |
 | macOS 状态卡提示无法构建助手 | 运行 `xcode-select --install`，装完点「重启助手」；或手动运行 `sh scripts/build-macos-helper.sh` 看编译错误 |
 | 状态卡为「错误」，助手 15 秒未就绪 | 设置 → 高级 → 查看日志；读数据目录下的 `helper.log` |
 | 长按没有反应 | 确认 DSH 正在运行、助手状态为「运行中」；Windows 管理员窗口需要同等权限；macOS 确认辅助功能已授权 |

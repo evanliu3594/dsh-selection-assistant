@@ -45,7 +45,7 @@ macOS 27 的 `open --args` 不传参数，因此配置路径走 UserDefaults。h
 --config <path>              指定 helper-config.json
 --selftest                   不装事件 tap、不连宿主，渲染窗口 + 截图 + pin/缩放断言
 --screenshot-dir <dir>       自测或预览截图目录
---no-permission-prompt       不弹辅助功能授权框，仍上报 error 并持续复查
+--no-permission-prompt       兼容保留；启动检查已始终静默，不弹系统授权框
 ```
 
 通过 `open` 启动时改用 UserDefaults：
@@ -53,7 +53,7 @@ macOS 27 的 `open --args` 不传参数，因此配置路径走 UserDefaults。h
 | 键 | 类型 | 含义 |
 |---|---|---|
 | `HelperConfigPath` | String | 配置文件绝对路径 |
-| `SuppressPermissionPrompt` | Bool | 等价 `--no-permission-prompt` |
+| `SuppressPermissionPrompt` | Bool | 兼容保留；启动检查已始终静默 |
 | `ScreenshotDir` | String | 等价 `--screenshot-dir` |
 
 ## 生命周期
@@ -62,7 +62,7 @@ macOS 27 的 `open --args` 不传参数，因此配置路径走 UserDefaults。h
 - helper 启动后尽早把 `pid` 写入 `helper-state.json`。宿主停止时按 pid 发 SIGTERM；helper 保存状态、关闭窗口、退出 0。
 - helper 每 2 秒 `GET /v1/health`（不带 token）；连续 3 次失败后退出 0。宿主退出或崩溃后约 6 秒清理。
 - 同一 dataDir 只允许一个实例；新实例读到存活 pid 后直接退出 0。
-- 辅助功能未授权时：用 `AXIsProcessTrustedWithOptions` 提示一次，上报 `error + permissions.accessibility=false`，进程保持运行；每 1.5 秒复查，授权后安装 CGEventTap 并上报 `ready + true`。
+- 辅助功能未授权时：启动只做静默 `AXIsProcessTrusted`，不弹系统授权框；上报 `error + permissions.accessibility=false`，进程保持运行；每 1.5 秒复查，授权后安装 CGEventTap 并上报 `ready + true`。权限由设置页「打开辅助功能设置」引导用户主动添加。
 - 事件 tap 使用 `CGEventTap`（listenOnly），运行在独立线程；只忽略助手自己合成的、带 magic user-data 的事件，外部注入的键鼠事件按用户输入处理。
 - 远程工具只发 Control `keyDown/keyUp` 而不发 `flagsChanged` 时，助手将前者归一化为状态事件；鼠标事件带 Control 标志时也能启动长按。
 - 取词发送 ⌘C，若 Control 物理按下会先释放再恢复；剪贴板取不到文字时回退读取前台元素的 `kAXSelectedTextAttribute`。
