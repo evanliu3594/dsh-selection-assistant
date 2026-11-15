@@ -150,6 +150,7 @@ macOS 0.2.5 权限提示修复（2026-11-15，macOS 27.2 arm64、Swift 6.4.2）�
 - 对照 Cherry Studio：主应用签名稳定，启动只查 `isTrustedAccessibilityClient(false)`，用户主动开启或点「去设置」时才请求权限。本项目 helper 是 ad-hoc 签名，重建后仍需重新授权。
 - 本机 `security find-identity -v -p codesigning` 为 0 个有效身份，无法实现稳定签名；后续发布需 Developer ID 或改变权限归属架构。
 - app 0.2.5 universal 构建、codesign、`verify-macos-helper --skip-build`、`probe`、`verify-host`、`verify-client-bundle`、`verify-lang` PASS；未授权状态只上报 error，不再自动弹 TCC 框。
+- 2026-11-15 `0.2.5-beta` 实机验收：删除辅助功能授权并重启 DSH，无系统弹框，helper 保持 error；重新授权后数秒内恢复，长按 Control 立即触发。beta 验收记录见 `references/verification.md` §17。
 
 macOS 0.2.3 兼容验证（2026-11-10，macOS 27.2 arm64、Swift 6.4.2、Node 26.13.0）：
 

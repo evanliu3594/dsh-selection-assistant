@@ -544,3 +544,34 @@ Windows 仍待实机验收：pin 叠窗的真实鼠标交互、多屏混合 DPI�
 - 当前 app 仍需要用户手动添加辅助功能授权；这是 TCC 的限制。
 - 本机没有有效 code signing identity，helper 是 ad-hoc 签名；每次重建 app 都必须重新授权。Cherry Studio 的授权归签名稳定的主应用，更新后无需重新授权；本项目要完全达到该体验，需要 Developer ID 稳定签名、预编译签名 helper，或把权限归属改到 DSH 主应用。
 - 真实启动时不再自动弹框，仍需用户在实机确认。
+
+## 17. macOS 0.2.5 beta 实机验收（2026-11-15）
+
+执行环境：macOS 27.2 arm64，DSH desktop profile，beta 目录 `.agents/worktrees/beta-0.2.5`。
+
+### 17.1 安装状态
+
+- profile 依赖：`link:/Users/liu/Desktop/gitdir/dsh-selection-assistant/.agents/worktrees/beta-0.2.5`。
+- profile bundles 包含 `dsh-selection-assistant`。
+- `/selection-assistant/state` 返回 `version=0.2.5-beta`，helper `running`，`permissions.accessibility=granted`。
+- helper 日志出现 `全局事件 tap 安装成功`。
+
+### 17.2 撤销授权启动
+
+用户删除辅助功能授权后重启 DSH：
+
+- 不再出现系统辅助功能权限弹框。
+- helper 状态为 error，后台服务未运行；这是无权限时的预期状态。
+- 设置卡仍显示「打开辅助功能设置」入口。
+
+### 17.3 恢复授权
+
+用户在系统设置添加 beta app 的辅助功能授权后：
+
+- helper 在数秒内自动恢复，无需重启 DSH。
+- 长按 Control 触发立即生效。
+- 以上行为与 Cherry Studio 的「启动静默检查、用户主动授权」一致。
+
+### 17.4 结论
+
+0.2.5 的权限提示修复通过实机验收。beta 版本与本记录对应的主分支 0.2.5 代码一致；版本号保持 0.2.5，beta 标记不进入主分支。
