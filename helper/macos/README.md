@@ -45,7 +45,7 @@ macOS 27 的 `open --args` 不传参数，因此配置路径走 UserDefaults。h
 --config <path>              指定 helper-config.json
 --selftest                   不装事件 tap、不连宿主，渲染窗口 + 截图 + pin/缩放断言
 --screenshot-dir <dir>       自测或预览截图目录
---no-permission-prompt       兼容保留；启动检查已始终静默，不弹系统授权框
+--no-permission-prompt       关闭新 cdhash 的自动授权请求（验证用）；仍上报 error 并继续复查
 ```
 
 通过 `open` 启动时改用 UserDefaults：
@@ -53,16 +53,18 @@ macOS 27 的 `open --args` 不传参数，因此配置路径走 UserDefaults。h
 | 键 | 类型 | 含义 |
 |---|---|---|
 | `HelperConfigPath` | String | 配置文件绝对路径 |
-| `SuppressPermissionPrompt` | Bool | 兼容保留；启动检查已始终静默 |
+| `SuppressPermissionPrompt` | Bool | 等价 `--no-permission-prompt` |
 | `ScreenshotDir` | String | 等价 `--screenshot-dir` |
 
 ## 生命周期
 
-- 宿主写 `command.json {id,type:"preview",text}`，helper 每 400ms 轮询；新 id 触发预览。
+- 宿主写 `command.json`，helper 每 400ms 轮询：`{id,type:"preview",text}` 触发预览，`{id,type:"request-accessibility"}` 清旧授权记录并再次请求系统授权。
 - helper 启动后尽早把 `pid` 写入 `helper-state.json`。宿主停止时按 pid 发 SIGTERM；helper 保存状态、关闭窗口、退出 0。
 - helper 每 2 秒 `GET /v1/health`（不带 token）；连续 3 次失败后退出 0。宿主退出或崩溃后约 6 秒清理。
 - 同一 dataDir 只允许一个实例；新实例读到存活 pid 后直接退出 0。
-- 辅助功能未授权时：启动只做静默 `AXIsProcessTrusted`，不弹系统授权框；上报 `error + permissions.accessibility=false`，进程保持运行；每 1.5 秒复查，授权后安装 CGEventTap 并上报 `ready + true`。权限由设置页「打开辅助功能设置」引导用户主动添加。
+- 辅助功能未授权时：启动做静默 `AXIsProcessTrusted` 检查；上报 `error + permissions.accessibility=false`，进程保持运行；每 1.5 秒复查，授权后安装 CGEventTap 并上报 `ready + true`。
+- macOS 的授权按 ad-hoc cdhash 记录。`helper-state.json` 的 `accessibilityPromptedCdhash` 与当前 cdhash 不同且未授权时，helper 执行一次 `tccutil reset Accessibility com.evanliu3594.dsh-selection-assistant.helper`，再调用带 prompt 的 `AXIsProcessTrustedWithOptions` 请求授权，并记下 cdhash；同一 cdhash 之后不再自动弹窗。`--no-permission-prompt` / `SuppressPermissionPrompt` 关闭自动请求。
+- 设置页未授权状态显示「重新授权」和「打开辅助功能设置」。
 - 事件 tap 使用 `CGEventTap`（listenOnly），运行在独立线程；只忽略助手自己合成的、带 magic user-data 的事件，外部注入的键鼠事件按用户输入处理。
 - 远程工具只发 Control `keyDown/keyUp` 而不发 `flagsChanged` 时，助手将前者归一化为状态事件；鼠标事件带 Control 标志时也能启动长按。
 - 取词发送 ⌘C，若 Control 物理按下会先释放再恢复；剪贴板取不到文字时回退读取前台元素的 `kAXSelectedTextAttribute`。
@@ -123,7 +125,7 @@ node scripts/verify-host-macos.mjs --skip-build
 ## 已知限制
 
 - 辅助功能授权无法由脚本代授予；授权后的真实拖选、长按 Control、⌘C 取词需人工验收。System Settings 列表里可能显示为“划词助手”。
-- 重新编译会改变 ad-hoc 签名，System Settings 里的授权可能需要重新添加。
+- 重新编译会改变 ad-hoc 签名，旧授权在 System Settings 里可能仍显示已勾选但不生效。0.2.6 起新 cdhash 首次启动会自动 `tccutil reset` 并发一次授权请求，状态卡也可点「重新授权」。
 - 自动化验证的 config/data 目录放在系统临时目录。LaunchServices 启动的 app 读取仓库/桌面下的配置会触发 macOS「桌面文件夹」TCC，自动验证不要使用 Desktop 路径。
 - 深色主题、溢出菜单视觉、多屏混合 DPI 尚未逐项截图验收。
 - 取词优先使用剪贴板；部分沙箱应用可能忽略模拟的 ⌘C，此时尝试辅助功能选区，若应用不暴露选区则仍取不到文字。

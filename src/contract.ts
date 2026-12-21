@@ -321,8 +321,8 @@ export interface HelperConfig {
 /** One-shot command file consumed by the helper. */
 export interface HelperCommand {
   id: string
-  type: 'preview'
-  text: string
+  type: 'preview' | 'request-accessibility'
+  text?: string
 }
 
 /** Helper status as seen from the settings page. */

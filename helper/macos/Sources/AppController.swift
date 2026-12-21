@@ -149,6 +149,7 @@ final class AppController {
         }
         readCommandBaseline()
         checkPermission(initial: true)
+        maybePromptAccessibilityForNewBuild()
         nextHealthCheck = now() + 2.0
     }
 
@@ -840,9 +841,15 @@ final class AppController {
               !id.isEmpty,
               id != lastCommandId else { return }
         lastCommandId = id
-        guard (object["type"] as? String) == "preview" else { return }
-        let text = object["text"] as? String ?? ""
-        invokePreview(text: text)
+        switch object["type"] as? String ?? "" {
+        case "preview":
+            let text = object["text"] as? String ?? ""
+            invokePreview(text: text)
+        case "request-accessibility":
+            requestAccessibility()
+        default:
+            break
+        }
     }
 
     private func invokePreview(text: String) {
@@ -957,6 +964,41 @@ final class AppController {
             logger.warn("缺少辅助功能权限，等待用户授权")
             postStatus(state: "error", message: strings.accessibilityRequired, accessibility: false)
         }
+    }
+
+    /// A rebuilt ad-hoc helper has a new cdhash. macOS keeps showing the old
+    /// Accessibility row as enabled while the trust check is false. Once per
+    /// new cdhash, clear that stale record and ask for the grant prompt again;
+    /// this keeps ordinary launches silent after the first prompt.
+    private func maybePromptAccessibilityForNewBuild() {
+        guard !isSelftest, !options.noPermissionPrompt, !shuttingDown else { return }
+        guard !Permissions.accessibilityTrusted(prompt: false) else { return }
+        guard let cdhash = Permissions.codeDirectoryHash(),
+              cdhash != state.accessibilityPromptedCdhash else { return }
+        state.setAccessibilityPromptedCdhash(cdhash)
+        requestAccessibility()
+    }
+
+    /// `tccutil reset` removes the stale cdhash requirement before the prompt
+    /// re-adds this build to System Settings, switched off and ready for a flip.
+    private func requestAccessibility() {
+        guard !shuttingDown, !Permissions.accessibilityTrusted(prompt: false) else { return }
+        if let bundleId = Bundle.main.bundleIdentifier, !bundleId.isEmpty {
+            let reset = Process()
+            reset.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+            reset.arguments = ["reset", "Accessibility", bundleId]
+            reset.standardOutput = FileHandle.nullDevice
+            reset.standardError = FileHandle.nullDevice
+            do {
+                try reset.run()
+                reset.waitUntilExit()
+                logger.info("已清除旧的辅助功能授权记录（tccutil exit=\(reset.terminationStatus)）")
+            } catch {
+                logger.warn("清除旧的辅助功能授权记录失败: \(error.localizedDescription)")
+            }
+        }
+        _ = Permissions.accessibilityTrusted(prompt: true)
+        logger.info("已发起辅助功能授权请求")
     }
 
     private func postStatus(state: String, message: String, accessibility: Bool) {

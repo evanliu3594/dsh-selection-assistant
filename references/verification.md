@@ -575,3 +575,36 @@ Windows 仍待实机验收：pin 叠窗的真实鼠标交互、多屏混合 DPI�
 ### 17.4 结论
 
 0.2.5 的权限提示修复通过实机验收。beta 版本与本记录对应的主分支 0.2.5 代码一致；版本号保持 0.2.5，beta 标记不进入主分支。
+
+
+## 18. macOS 0.2.6 npm 安装后辅助功能授权修复（2026-12-21）
+
+执行环境：macOS 27.2 arm64、Swift 6.4.2、DSH desktop profile。复现前 profile 依赖为 npm 的 `dsh-selection-assistant@^0.2.5`。
+
+### 18.1 现象与根因
+
+- 2026-12-21 21:05（本地）改用 npm 包安装后，plugin.log 出现 `building macOS helper with swiftc`（21:05:23）。21:07:55 新 helper 启动（pid 44810），日志报 `缺少辅助功能权限，等待用户授权`；进程存活，helper 状态为 error。
+- 系统 TCC.db 的 Accessibility 记录：`client=com.evanliu3594.dsh-selection-assistant.helper`、`auth_value=2`（allowed）、`last_modified=2026-11-16T13:33:26Z`，`csreq` 解出的 requirement 是 `cdhash H"0984da5361d3817f6fcec950baf1810634e6bfbe"`。
+- 当前 npm 安装目录下重建的 app 的 designated requirement 是 `cdhash H"dc045279aad5b7e0d63bdbcc3e72faa281d3df47"`。两者不同：系统设置里旧授权行仍然显示允许，但 `AXIsProcessTrusted` 为 false。
+- 0.2.5 把启动检查改成 `prompt: false` 后不会发系统授权请求，状态卡只提供「打开辅助功能设置」。npm 安装目录的 helper app 是首次用 swiftc 编译的，cdhash 必然与旧 link 安装的不同；其他用户首次安装或每次升级也会遇到同一个机制。
+
+### 18.2 修复
+
+- Swift：`Permissions.codeDirectoryHash()` 用 Security 读取自身 cdhash。`AppController.maybePromptAccessibilityForNewBuild()` 在启动的初始权限检查之后运行：当前 cdhash 与 `helper-state.json` 的 `accessibilityPromptedCdhash` 不同且未授权时，先执行 `tccutil reset Accessibility <bundleId>`，再调用带 prompt 的 `AXIsProcessTrustedWithOptions`，并记录当前 cdhash。同一个 cdhash 之后只做静默检查；`--no-permission-prompt` / `SuppressPermissionPrompt` 跳过这次自动请求。
+- 新增 helper 命令 `request-accessibility`（command.json）和宿主路由 `POST /selection-assistant/helper/request-accessibility`。设置页未授权状态下新增「重新授权」按钮；它清旧记录并再次发系统授权请求，保留「打开辅助功能设置」入口。
+- 版本号与 macOS Info.plist 对齐到 0.2.6；接口文档 `references/contracts.md` 补了新路由、命令和状态字段。
+
+### 18.3 验证
+
+- `node scripts/build.mjs`（`ESBUILD_BINARY` 指向已安装的 esbuild）PASS；`probe`、`verify-host`（新增 request-accessibility 路由断言）、`verify-client-bundle`、`verify-lang`（122 项）PASS。
+- 直接调用 `HelperManager.requestAccessibility()`（临时 dataDir，helper-state.pid 用当前进程）：写出 `command.json`，`type=request-accessibility`；PASS。
+- `sh scripts/build-macos-helper.sh --universal` PASS：0.2.6，`x86_64 + arm64`，codesign 校验通过，CDHash `48f6d192c35d798bb606848c4b99d985e632d07f`。
+- `node scripts/verify-macos-helper.mjs --skip-build` PASS：selftest、LaunchServices 启动、权限 error 帧、预览 SSE、健康退出。该验证用 `SuppressPermissionPrompt` 闭掉真实 TCC 弹窗，验证不到弹窗本身。
+- `node scripts/verify-host-macos.mjs --skip-build` PASS：真实 HelperManager 启动 app、收到 error + accessibility denied、预览 SSE、SIGTERM 停止。
+- `npm pack --dry-run`：66 个文件、286.1 kB，确认不含 `helper/macos/bin/`；npm 安装后的首次启动仍会编译 helper 并触发一次新 cdhash 授权。
+
+### 18.4 待人工验收
+
+- 0.2.6 安装或更新后的首次启动：日志应出现 `已清除旧的辅助功能授权记录` 与 `已发起辅助功能授权请求`，系统弹窗出现；打开开关后状态卡应在数秒内变「运行中」，长按 Control 可触发。
+- 设置页「重新授权」按钮走真实 helper 命令的链路（verify-host 只验证了宿主路由与 stub，verify-macos-helper 没有发该命令）。
+- 本会话用 `plugin_manager` 变更安装等待审批超时，未把 0.2.6 热装进当前 profile；已授权机器的端到端验证待完成。

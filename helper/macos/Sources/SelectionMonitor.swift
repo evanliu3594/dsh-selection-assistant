@@ -1,5 +1,6 @@
 import AppKit
 import ApplicationServices
+import Security
 
 struct HookEvent {
     enum Kind {
@@ -24,6 +25,20 @@ enum Permissions {
         let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
         let options = [key: prompt] as CFDictionary
         return AXIsProcessTrustedWithOptions(options)
+    }
+
+    /// The cdhash of this app's ad-hoc signature. TCC keys Accessibility to it,
+    /// so every rebuild gets a different identity. Nil when it cannot be read.
+    static func codeDirectoryHash() -> String? {
+        var code: SecCode?
+        guard SecCodeCopySelf([], &code) == errSecSuccess, let code else { return nil }
+        var staticCode: SecStaticCode?
+        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode else { return nil }
+        var info: CFDictionary?
+        guard SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
+              let dict = info as? [String: Any],
+              let data = dict[kSecCodeInfoUnique as String] as? Data else { return nil }
+        return data.map { String(format: "%02x", $0) }.joined()
     }
 }
 

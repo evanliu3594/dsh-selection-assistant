@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.2.6 (2026-12-21)
+
+修复 macOS 从 npm 安装或更新后辅助功能授权静默失效、长按无法唤起。
+
+### 根因
+
+macOS 的辅助功能授权按 ad-hoc 签名的 cdhash 记录。npm 包首次加载会用 swiftc 重建 helper，cdhash 改变；TCC 里旧的 allowed 记录仍指向旧 cdhash，系统设置看起来还是打开的。0.2.5 的静默检查不再发授权请求，`AXIsProcessTrusted` 保持 false。
+
+### 修复
+
+- helper 对每个新 cdhash 自动执行一次 `tccutil reset Accessibility <bundleId>`，再用带 prompt 的 `AXIsProcessTrustedWithOptions` 请求授权；记录在 `helper-state.json` 的 `accessibilityPromptedCdhash`，同一 cdhash 后续启动保持静默。
+- 设置页未授权状态新增「重新授权」；新路由 `POST /selection-assistant/helper/request-accessibility` 写 `request-accessibility` 命令，让 helper 清旧记录并重新请求系统授权。
+- 状态卡未授权文案说明重建会改变 ad-hoc 签名，并保留「打开辅助功能设置」。
+
+### 验证
+
+- `probe`、`verify-host`（含新路由断言）、`verify-client-bundle`、`verify-lang` PASS。
+- 0.2.6 macOS universal 构建、codesign、`verify-macos-helper --skip-build` PASS。
+- 待人工验收：0.2.6 首次启动的系统授权弹窗、授权后长按 Control 的实机链路。
+
 ## 0.2.5 (2026-11-15)
 
 修复 macOS 每次启动重复弹出辅助功能权限提示。

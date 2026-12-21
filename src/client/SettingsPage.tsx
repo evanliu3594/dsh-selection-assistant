@@ -278,6 +278,7 @@ export function SettingsPage({ t, api }: SettingsPageProps) {
         update={update}
         restart={restart}
         openPermissions={() => api.openPermissions()}
+        requestAccessibility={() => api.requestAccessibility()}
       />
       <TriggerSection t={t} settings={settings} update={update} os={state.platform.os} />
       <LanguageSection t={t} settings={settings} update={update} />

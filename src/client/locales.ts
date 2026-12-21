@@ -38,8 +38,10 @@ export const zh = {
   'status.unsupported': '当前系统不受支持：{reason}',
   'status.restartFailed': '重启失败：{message}',
   'status.accessibilityGranted': '辅助功能权限已授权。',
-  'status.accessibilityDenied': '辅助功能权限未授权。点“打开辅助功能设置”，添加 SelectionAssistant.app；启动时不会自动弹窗。',
+  'status.accessibilityDenied': '辅助功能权限未授权。重建助手会改变 ad-hoc 签名，旧授权随之失效；点“重新授权”清除旧记录并发起系统授权，或打开系统设置手动添加 SelectionAssistant.app。',
   'status.accessibilityUnknown': '尚未获取辅助功能权限状态。',
+  'status.requestAccessibility': '重新授权',
+  'status.accessibilityRequested': '已发起系统授权请求。请在弹窗中打开系统设置，打开 SelectionAssistant 的开关；授权后状态会自动变为“运行中”。',
   'status.openPermissions': '打开辅助功能设置',
   'status.openPermissionsFailed': '打开辅助功能设置失败：{message}',
 
@@ -251,8 +253,10 @@ export const en: Record<SelectionLocaleKey, string> = {
   'status.unsupported': 'This system is not supported: {reason}',
   'status.restartFailed': 'Restart failed: {message}',
   'status.accessibilityGranted': 'Accessibility permission granted.',
-  'status.accessibilityDenied': 'Accessibility is not granted. Open Accessibility settings and add SelectionAssistant.app; startup does not prompt automatically.',
+  'status.accessibilityDenied': 'Accessibility is not granted. Rebuilding the helper changes its ad-hoc signature, which invalidates the old grant. Use “Reauthorize” to clear the stale record and request access, or open Accessibility settings and add SelectionAssistant.app manually.',
   'status.accessibilityUnknown': 'Accessibility permission status is not available yet.',
+  'status.requestAccessibility': 'Reauthorize',
+  'status.accessibilityRequested': 'Permission request sent. Open System Settings from the system prompt and turn on SelectionAssistant; the status changes automatically once access is granted.',
   'status.openPermissions': 'Open Accessibility settings',
   'status.openPermissionsFailed': 'Could not open Accessibility settings: {message}',
 

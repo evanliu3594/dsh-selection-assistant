@@ -205,6 +205,15 @@ export function createSettingsHandler(deps: ServerDeps): (req: IncomingMessage, 
         }
         return sendJson(res, 200, { ok: true })
       }
+      if (path === `${ROUTE_PREFIX}/helper/request-accessibility`) {
+        if (method !== 'POST') return fail(res, 405, 'method-not-allowed', '该路由只支持 POST。')
+        try {
+          deps.helper.requestAccessibility()
+        } catch (error) {
+          return fail(res, 409, 'request-accessibility-failed', error instanceof Error ? error.message : '无法请求辅助功能授权。')
+        }
+        return sendJson(res, 200, { ok: true })
+      }
       if (path === `${ROUTE_PREFIX}/helper/preview`) {
         if (method !== 'POST') return fail(res, 405, 'method-not-allowed', '该路由只支持 POST。')
         const body = (await readJsonBody(req)) as { text?: unknown } | undefined
@@ -421,6 +430,7 @@ export function settingsRoutePaths(): string[] {
     `${ROUTE_PREFIX}/test`,
     `${ROUTE_PREFIX}/helper/restart`,
     `${ROUTE_PREFIX}/helper/open-permissions`,
+    `${ROUTE_PREFIX}/helper/request-accessibility`,
     `${ROUTE_PREFIX}/helper/preview`,
     `${ROUTE_PREFIX}/logs`,
   ]

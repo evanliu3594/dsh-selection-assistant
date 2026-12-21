@@ -199,6 +199,12 @@ interface ActionSettings {
 
 响应：`{ "ok": true }`；失败：`{ "ok": false, "error": { "code": "open-permissions-failed", "message": "..." } }`。
 
+### POST `/selection-assistant/helper/request-accessibility`
+
+仅 macOS。写 `command.json` 让 helper 清掉旧的辅助功能授权记录（`tccutil reset Accessibility <bundleId>`），再调用带 prompt 的 `AXIsProcessTrustedWithOptions`。
+
+响应：`{ "ok": true }`；失败：`{ "ok": false, "error": { "code": "request-accessibility-failed", "message": "..." } }`（例如助手进程未在运行）。
+
 ### POST `/selection-assistant/helper/preview`
 
 请求：`{ "text": "预览用文字" }`；宿主写 `command.json` 让 helper 展示工具栏和结果窗（内容为固定样例）。
@@ -280,10 +286,10 @@ macOS helper 还接受只在开发/验证时使用的命令行参数（直跑内
 
 ```
 --selftest --config <helper-config.json> --screenshot-dir <dir>   # 不装 tap、不连宿主，渲染窗口并写 selftest-result.json
---no-permission-prompt                                            # 兼容保留；启动检查已始终静默，仍上报 error 并持续复查
+--no-permission-prompt                                            # 关闭新 cdhash 的自动授权请求（验证用）；仍上报 error 并持续复查
 ```
 
-通过 `open` 启动时改成 UserDefaults 键：`SuppressPermissionPrompt` 等价 `--no-permission-prompt`，`ScreenshotDir` 等价 `--screenshot-dir`。正常启动的权限检查始终静默；用户从设置页主动打开系统设置后授权。
+通过 `open` 启动时改成 UserDefaults 键：`SuppressPermissionPrompt` 等价 `--no-permission-prompt`，`ScreenshotDir` 等价 `--screenshot-dir`。正常启动时，新的 cdhash 首次遇到未授权会自动 `tccutil reset ...` 并请求一次授权；同一 cdhash 只请求一次。`--no-permission-prompt` / `SuppressPermissionPrompt` 关闭这次自动请求；设置页的「重新授权」始终可以发起。
 
 `helper-config.json`：
 
@@ -311,6 +317,7 @@ macOS helper 还接受只在开发/验证时使用的命令行参数（直跑内
 ```json
 { "id": "uuid", "type": "preview", "text": "预览用文字" }
 ```
+另一个命令：`{ "id": "uuid", "type": "request-accessibility" }`。设置页「重新授权」写入该命令后，helper 执行 `tccutil reset Accessibility com.evanliu3594.dsh-selection-assistant.helper` 并请求系统授权。
 
 helper 状态文件 `helper-state.json`（helper 写）：
 
@@ -318,11 +325,13 @@ helper 状态文件 `helper-state.json`（helper 写）：
 { "version": 1, "pid": 1234, "startedAt": 1730000000000,
   "resultX": 220, "resultY": 180,
   "resultWidth": 500, "resultHeight": 400,
-  "lastActionId": "translate" }
+  "lastActionId": "translate",
+  "accessibilityPromptedCdhash": "48f6d192c35d798bb606848c4b99d985e632d07f" }
 ```
 
 - `resultX`/`resultY`：结果窗 frame 原点（屏幕坐标）。只在用户手动拖动结束后写入；0.2.1 起用于固化位置。
 - `resultWidth`/`resultHeight`：内容区尺寸（窗口宽高减 24）。用户手动缩放结束后写入；`rememberSize` 控制是否沿用。
+- `accessibilityPromptedCdhash`：helper 上次自动发起辅助功能授权请求时自己的 ad-hoc cdhash（0.2.6）。同一 cdhash 再启动不会重复弹窗。
 - 两者都由 helper 自己读写，宿主不解析位置字段。`
 
 ## 6. 触发语义（选中文字后长按触发键出现划词助手）
@@ -340,8 +349,9 @@ helper 状态文件 `helper-state.json`（helper 写）：
   - macOS 按应用名、Bundle ID 或可执行文件名匹配（三者任一，大小写不敏感）。
 - 工具栏/结果窗自身为前台时不得触发。
 - 取词只走剪贴板，不读 UI Automation，不截屏。
-- macOS 需要「辅助功能」授权才能安装全局事件 tap 与发送 ⌘C。授权缺失时 helper 保持运行，设置页显示权限状态与「打开辅助功能设置」按钮。
+- macOS 需要「辅助功能」授权才能安装全局事件 tap 与发送 ⌘C。授权缺失时 helper 保持运行，设置页显示权限状态、「重新授权」和「打开辅助功能设置」按钮。
 - macOS 的辅助功能授权按「负责进程」判定。宿主必须用 LaunchServices（`open`）启动 `SelectionAssistant.app`，授权才属于助手自己；宿主直接 spawn app 内层二进制会把授权算到 DSH 头上。
+- macOS 的辅助功能授权按 ad-hoc 签名的 cdhash 判定。helper 发现当前 cdhash 与 `accessibilityPromptedCdhash` 不同且未授权时，调用 `tccutil reset Accessibility com.evanliu3594.dsh-selection-assistant.helper`，再调用 `AXIsProcessTrustedWithOptions(prompt: true)` 请求一次授权。旧授权记录在系统设置中仍显示已勾选，实际 `AXIsProcessTrusted` 为 false；需要先 reset 才能重新授权。
 
 ## 7. UI 规格
 

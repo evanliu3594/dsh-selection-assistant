@@ -82,7 +82,7 @@ node scripts/verify-host-macos.mjs      # 真实 HelperManager 启动 app + 预�
 - helper 进程只由宿主拉起与回收；stdin 关闭 = 宿主退出，helper 必须退出。
 - Windows 助手双运行时：`SelectionHook.cs` 保持 C# 5（Windows PowerShell 5.1 的 Add-Type 上限）；三个 `.ps1` 保存为 UTF-8 with BOM；时钟用 `Clock.NowMs`/`Get-NowMs`，不使用 `Environment.TickCount64`。
 - Windows 钩子只忽略助手自身的 `SendInput`（`dwExtraInfo` 标记）；ToDesk、远程桌面等外部注入输入按用户输入处理；取词兜底顺序为 `SendInput Ctrl+C` → `WM_COPY` → `PostMessage Ctrl+C`。
-- macOS 助手打包为 `helper/macos/bin/SelectionAssistant.app`，宿主用 LaunchServices（`open`）启动；直接 spawn 内层二进制的授权会算到 DSH 头上，不要改成 spawn。源码改动会让宿主在下次启动时重新编译；产物不提交。重新编译会改变 ad-hoc 签名，辅助功能授权可能需要重新添加。
+- macOS 助手打包为 `helper/macos/bin/SelectionAssistant.app`，宿主用 LaunchServices（`open`）启动；直接 spawn 内层二进制的授权会算到 DSH 头上，不要改成 spawn。源码改动会让宿主在下次启动时重新编译；产物不提交。重新编译会改变 ad-hoc 签名，辅助功能授权可能需要重新添加。 0.2.6 起新 cdhash 首次未授权时 helper 自动 `tccutil reset Accessibility <bundleId>` 并 `AXIsProcessTrustedWithOptions(prompt: true)` 一次；`helper-state.json` 的 `accessibilityPromptedCdhash` 记录已请求的 cdhash，日常启动保持静默。
 - macOS 没有 stdin 管道：助手每 2 秒请求宿主 `/v1/health`，连续 3 次失败即退出；宿主按 `helper-state.json` 的 pid 发 SIGTERM 停止。Windows 仍用 stdin EOF。
 - 文档语言直白、先结论后证据；不出现「不是……而是……」句式。
 - 未知字段、越界数值一律在宿主侧夹紧，不信任 settings.json 与请求体。
@@ -90,7 +90,7 @@ node scripts/verify-host-macos.mjs      # 真实 HelperManager 启动 app + 预�
 
 ## 6. 当前状态
 
-0.2.5 修复 macOS 每次 DSH 启动重复弹辅助功能权限提示：helper 启动检查改为静默模式，权限由设置页引导用户主动授予。0.2.4 在 0.2.3 基础上修复远程控制/合成输入下的触发与取词；Windows 实机已验证，已推送 `main`（`ff306c0`），macOS 端补上远程注入 Ctrl 与 AX 取词兜底，验证见下。0.2.3 新增翻译语言设置与本地预判；0.2.2 新增 Windows PowerShell 5.1 兜底；0.2.1 已合并到 `main`，并已安装进 desktop profile（Windows 实机，`application: applied`）。Windows 0.1.0 行为保留，0.2.1 新增结果窗几何固化与多窗口堆叠，两端均已实现。
+0.2.6 修复 macOS 从 npm 安装或更新后辅助功能授权静默失效：ad-hoc helper 重建后 cdhash 变化，TCC 仍留着旧 cdhash 的 allowed 记录（系统设置显示勾选，`AXIsProcessTrusted` 为 false）。新 cdhash 首次未授权时自动 `tccutil reset Accessibility <bundleId>` 并发一次系统授权请求，状态卡新增「重新授权」按钮和 `helper/request-accessibility` 路由。0.2.5 修复 macOS 每次 DSH 启动重复弹辅助功能权限提示：helper 启动检查改为静默模式，权限由设置页引导用户主动授予。0.2.4 在 0.2.3 基础上修复远程控制/合成输入下的触发与取词；Windows 实机已验证，已推送 `main`（`ff306c0`），macOS 端补上远程注入 Ctrl 与 AX 取词兜底，验证见下。0.2.3 新增翻译语言设置与本地预判；0.2.2 新增 Windows PowerShell 5.1 兜底；0.2.1 已合并到 `main`，并已安装进 desktop profile（Windows 实机，`application: applied`）。Windows 0.1.0 行为保留，0.2.1 新增结果窗几何固化与多窗口堆叠，两端均已实现。
 
 macOS 验证结果（2026-11-06，macOS 27.2 arm64、Swift 6.4.2）：
 
@@ -151,6 +151,13 @@ macOS 0.2.5 权限提示修复（2026-11-15，macOS 27.2 arm64、Swift 6.4.2）�
 - 本机 `security find-identity -v -p codesigning` 为 0 个有效身份，无法实现稳定签名；后续发布需 Developer ID 或改变权限归属架构。
 - app 0.2.5 universal 构建、codesign、`verify-macos-helper --skip-build`、`probe`、`verify-host`、`verify-client-bundle`、`verify-lang` PASS；未授权状态只上报 error，不再自动弹 TCC 框。
 - 2026-11-15 `0.2.5-beta` 实机验收：删除辅助功能授权并重启 DSH，无系统弹框，helper 保持 error；重新授权后数秒内恢复，长按 Control 立即触发。beta 验收记录见 `references/verification.md` §17。
+
+macOS 0.2.6 授权恢复（2026-12-21，macOS 27.2 arm64、Swift 6.4.2）：
+
+- 根因：npm 安装后的首个 helper 由 swiftc 重建，ad-hoc cdhash 从 `0984da…` 变为 `dc0452…`；系统 TCC.db 的 Accessibility 记录 auth_value=2（allowed）但 csreq 仍指向旧 cdhash，`AXIsProcessTrusted` 为 false。0.2.5 用 prompt=false 静默检查，状态卡只显示未授权。
+- 修复：helper 在 `helper-state.json` 记 `accessibilityPromptedCdhash`，新 cdhash 且未授权时自动 `tccutil reset Accessibility <bundleId>` 后调用带 prompt 的 AX API 一次；新增 `request-accessibility` 命令、`POST /selection-assistant/helper/request-accessibility` 路由和状态卡「重新授权」按钮。
+- 验证：`build`、`probe`、`verify-host`、`verify-client-bundle`、`verify-lang` PASS；0.2.6 universal 构建/codesign PASS（CDHash `48f6d1…`）；`verify-macos-helper --skip-build` PASS。
+- 待人工验收：0.2.6 安装后的首次授权弹窗与授权后长按 Control；本会话用 plugin_manager 变更安装等待审批超时，未完成热装实机链路。
 
 macOS 0.2.3 兼容验证（2026-11-10，macOS 27.2 arm64、Swift 6.4.2、Node 26.13.0）：
 

@@ -163,6 +163,14 @@ export const api = {
   },
 
   /**
+   * Ask the macOS helper to clear its stale Accessibility record and prompt.
+   * @returns nothing; a failure rejects with the host's {@link ApiFailure}.
+   */
+  async requestAccessibility(): Promise<void> {
+    await call<{ ok: true }>('/helper/request-accessibility', { method: 'POST', body: {} })
+  },
+
+  /**
    * Ask the helper to show the toolbar and result window with sample text.
    * @param text - sample text the result window renders.
    */

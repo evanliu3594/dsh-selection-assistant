@@ -160,12 +160,12 @@ tail -20 ~/.dsh/selection-assistant/helper.log
 
 正常状态应包含：
 
-- `version: "0.2.3"`
+- `version: "0.2.6"`
 - `helper.status: "running"`
 - `platform.permissions.accessibility: "granted"`（macOS）
 - `language.target` 和 `language.fallback` 为语言代码
 
-macOS 首次安装后，在 设置 → 划词助手 的状态卡点「打开辅助功能设置」，再到 系统设置 → 隐私与安全性 → 辅助功能 勾选 `SelectionAssistant`，可能显示为「划词助手」。启动时不自动弹系统授权框。授权归属是 app bundle 本身，给 DeepSeek Harness 授权不会让助手获得权限。
+macOS 首次安装后，状态卡会显示未授权。0.2.6 起，新 cdhash 的首次启动会自动 `tccutil reset Accessibility com.evanliu3594.dsh-selection-assistant.helper` 并发一次系统授权请求：在弹窗里打开系统设置，打开 `SelectionAssistant` 的开关（可能显示为「划词助手」）。没有弹窗或关掉了：点状态卡「重新授权」，或点「打开辅助功能设置」后用 `+` 添加 `helper/macos/bin/SelectionAssistant.app`。授权归属是 app bundle 本身，给 DeepSeek Harness 授权不会让助手获得权限。
 
 ## 六、踩坑记录
 
@@ -180,17 +180,19 @@ macOS 首次安装后，在 设置 → 划词助手 的状态卡点「打开辅�
 9. **卸载时助手会被停止**。这是正常行为；重装后宿主会重新写 `helper-config.json` 并用新端口启动助手。
 10. **macOS 重装不要重建 app**。重建会改变 ad-hoc 签名，辅助功能授权可能失效。仅卸载/重装插件不会重建 app，授权保持。
 11. **macOS app 必须用 LaunchServices 启动**。宿主用 `open -a SelectionAssistant.app` 启动；直接 spawn 内层二进制会把授权算到 DSH 头上。
-12. **辅助功能授权可能显示旧签名**。如果日志一直提示缺少权限，查看 TCC 日志是否 cdhash 不匹配；移除旧条目，重新添加当前 `SelectionAssistant.app`。
+12. **辅助功能授权可能显示旧签名**。TCC 按 ad-hoc 签名的 cdhash 判定；重建 helper 后旧行在系统设置里仍显示已勾选，但 `AXIsProcessTrusted` 为 false。0.2.6 起新 cdhash 会自动 `tccutil reset Accessibility ...` 并请求一次授权；也可点状态卡「重新授权」。手动清理：`tccutil reset Accessibility com.evanliu3594.dsh-selection-assistant.helper`，再到系统设置重新添加当前 `SelectionAssistant.app`。
 13. **验证脚本加 `--skip-build`**。已授权机器运行 `verify-macos-helper.mjs` 或 `verify-host-macos.mjs` 时，加该参数可避免重建 app、保住 TCC。
 14. **0.2.3 语言设置会迁移**。旧 `settings.json` 里的「简体中文 / English」在加载时转成 `zh / en`；首次保存后写回代码。不要在重装后手改回显示名。
 15. **端口和 token 每次启动都会变**。不要缓存旧的 `/selection-assistant/state` 端口；以当前 DSH URL 为准。
 16. **安装前先卸载同名包**。插件管理器对已安装的同名 bundle 会返回 `already-installed`；先移除再安装。
 17. **profile 文件权限是 600**。手动编辑后保持权限；DSH 和 pnpm 都以当前用户运行。
 18. **Windows 同样走插件管理器**。助手优先 PowerShell 7，缺失时回退 Windows PowerShell 5.1；Windows 没有 macOS TCC，但数据目录在 `%USERPROFILE%\.dsh\selection-assistant\`。
-19. **macOS app 版本元数据已对齐 0.2.5**，二进制为 `x86_64 + arm64` universal。重新构建会改变 ad-hoc 签名，辅助功能授权需要重新添加。
+19. **macOS app 版本元数据已对齐 0.2.6**，二进制为 `x86_64 + arm64` universal。重新构建会改变 ad-hoc 签名，旧辅助功能授权随之失效。
 20. **从 `link:` 切 npm 包前先清 junction**。旧的本地安装会在 `node_modules/dsh-selection-assistant` 留 junction；插件管理器直接装 npm 包时，pnpm 用 rename 覆盖这个 junction 会报 `ERR_PNPM_EPERM`，profile 被部分更新后 DSH 可能卡死。先卸载插件、完整重启 DSH，确认 junction 不存在，再安装 npm 包。
 21. **npm 包用白名单控制内容**。`package.json` 的 `files` 只列运行时需要的 helper 文件，`.npmignore` 兜底排除 `helper/preview/`、`helper/.selftest/`、`helper/macos/bin/` 等本地产物；发布前用 `npm pack --dry-run` 检查 tarball 清单。
-22. **0.2.5 起启动不自动弹权限框**。未授权时设置卡显示错误和「打开辅助功能设置」；用户主动授权后 helper 在 1.5 秒内自动安装事件 tap。
+22. **0.2.6 起每个新 cdhash 自动请求一次辅助功能授权**。`helper-state.json` 的 `accessibilityPromptedCdhash` 记录已请求的 cdhash；首次安装、npm 安装或升级重建后，helper 自动 `tccutil reset` 并弹一次系统授权框。日常启动（cdhash 未变）保持静默。授权后 helper 在 1.5 秒内自动安装事件 tap。
+23. **未授权时先点「重新授权」**。新路由 `POST /selection-assistant/helper/request-accessibility` 会写 `request-accessibility` 命令，helper 清旧记录并再发起系统授权请求。手动清理命令：`tccutil reset Accessibility com.evanliu3594.dsh-selection-assistant.helper`。不要去系统设置里反复勾选旧行，它匹配的是旧 cdhash。
+24. **npm tarball 不含已编译 helper**。`package.json` 的 `files` 白名单排除 `helper/macos/bin/`，因此 npm 安装后的首次启动仍会用 swiftc 编译，编译会改变 cdhash 并触发一次新的授权请求；这是预期行为。
 
 ## 七、回滚
 

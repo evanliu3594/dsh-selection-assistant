@@ -70,9 +70,9 @@ function readVersion(): string {
   try {
     const raw: unknown = JSON.parse(readFileSync(join(PACKAGE_ROOT, 'package.json'), 'utf8'))
     const version = (raw as { version?: unknown }).version
-    return typeof version === 'string' ? version : '0.2.5'
+    return typeof version === 'string' ? version : '0.2.6'
   } catch {
-    return '0.2.5'
+    return '0.2.6'
   }
 }
 
@@ -967,11 +967,28 @@ export class HelperManager {
   /** Ask the helper to show a preview toolbar and result window. */
   preview(text: string): void {
     if (!this.isHelperAlive()) throw new Error('助手进程未在运行，请先启动。')
-    const command: HelperCommand = { id: randomUUID(), type: 'preview', text }
+    this.writeCommand({ id: randomUUID(), type: 'preview', text })
+    this.options.logger.info('preview command written')
+  }
+
+  /**
+   * Ask the macOS helper to clear a stale Accessibility grant and prompt again.
+   * Ad-hoc helpers are trusted by cdhash. Rebuilding after an npm install or
+   * update leaves a record that still looks granted but no longer matches, so
+   * `tccutil reset` is required before macOS will accept a new grant.
+   */
+  requestAccessibility(): void {
+    if (this.kind !== 'swift') throw new Error('只有 macOS 需要辅助功能授权。')
+    if (!this.isHelperAlive()) throw new Error('助手进程未在运行，请先重启助手。')
+    this.writeCommand({ id: randomUUID(), type: 'request-accessibility' })
+    this.options.logger.info('accessibility request command written')
+  }
+
+  /** Atomically replace the helper's command file. */
+  private writeCommand(command: HelperCommand): void {
     const temporary = `${this.commandFile}.tmp`
     writeFileSync(temporary, `${JSON.stringify(command, null, 2)}\n`, 'utf8')
     renameSync(temporary, this.commandFile)
-    this.options.logger.info('preview command written')
   }
 
   /** Kill the helper and clear every timer; safe to call twice. */

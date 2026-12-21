@@ -100,7 +100,7 @@ cat > "$contents/Info.plist" <<'PLIST'
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>0.2.5</string>
+  <string>0.2.6</string>
   <key>CFBundleVersion</key>
   <string>1</string>
   <key>LSMinimumSystemVersion</key>
@@ -126,7 +126,7 @@ compile() {
   output="$2"
   # shellcheck disable=SC2086
   "$swiftc" -module-cache-path "$cache_dir" -O -swift-version 5 -target "$target" $files \
-    -o "$output" -framework Cocoa -framework ApplicationServices
+    -o "$output" -framework Cocoa -framework ApplicationServices -framework Security
 }
 
 if [ "${1:-}" = "--universal" ]; then

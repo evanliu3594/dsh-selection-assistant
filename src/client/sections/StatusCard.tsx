@@ -33,6 +33,8 @@ export interface StatusCardProps {
   restart: () => Promise<void>
   /** Open the macOS Accessibility settings pane. */
   openPermissions: () => Promise<void>
+  /** Clear a stale macOS Accessibility grant and ask the system again. */
+  requestAccessibility: () => Promise<void>
 }
 
 /**
@@ -40,10 +42,12 @@ export interface StatusCardProps {
  * @param props - settings, helper state, and writers.
  * @returns the card element.
  */
-export function StatusCard({ t, settings, state, update, restart, openPermissions }: StatusCardProps) {
+export function StatusCard({ t, settings, state, update, restart, openPermissions, requestAccessibility }: StatusCardProps) {
   const [busy, setBusy] = useState(false)
   const [restartError, setRestartError] = useState('')
   const [permissionBusy, setPermissionBusy] = useState(false)
+  const [permissionRequestBusy, setPermissionRequestBusy] = useState(false)
+  const [permissionRequested, setPermissionRequested] = useState(false)
   const [permissionError, setPermissionError] = useState('')
   const helper = state.helper
   const helperStatus = helper.status
@@ -72,6 +76,20 @@ export function StatusCard({ t, settings, state, update, restart, openPermission
       setPermissionError(describeError(error))
     } finally {
       setPermissionBusy(false)
+    }
+  }
+
+  const runRequestAccessibility = async (): Promise<void> => {
+    setPermissionRequestBusy(true)
+    setPermissionError('')
+    setPermissionRequested(false)
+    try {
+      await requestAccessibility()
+      setPermissionRequested(true)
+    } catch (error) {
+      setPermissionError(describeError(error))
+    } finally {
+      setPermissionRequestBusy(false)
     }
   }
 
@@ -125,12 +143,23 @@ export function StatusCard({ t, settings, state, update, restart, openPermission
           <Button
             size="sm"
             variant="outline"
+            disabled={permissionRequestBusy}
+            onClick={() => { void runRequestAccessibility() }}
+          >
+            {t('status.requestAccessibility')}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
             disabled={permissionBusy}
             onClick={() => { void runOpenPermissions() }}
           >
             {t('status.openPermissions')}
           </Button>
         </div>
+      )}
+      {isMac && accessibility === 'denied' && permissionRequested && (
+        <p className="sa-muted">{t('status.accessibilityRequested')}</p>
       )}
       {isMac && accessibility === 'unknown' && (
         <p className="sa-muted">{t('status.accessibilityUnknown')}</p>

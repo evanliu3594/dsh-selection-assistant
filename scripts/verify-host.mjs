@@ -81,6 +81,9 @@ const helperStub = {
   preview: text => {
     helperStub.calls.push(`preview:${text.length}`)
   },
+  requestAccessibility: () => {
+    helperStub.calls.push('request-accessibility')
+  },
   scriptPresent: true,
   pwshPath: 'C:/Program Files/PowerShell/7/pwsh.exe',
   getPermissions: () => ({ accessibility: 'unknown' }),
@@ -270,6 +273,9 @@ async function postJson(path, body) {
 
   const permissions = await postJson('/selection-assistant/helper/open-permissions', {})
   check(permissions.status === 200 && helperStub.calls.includes('open-permissions'), 'POST helper/open-permissions failed')
+
+  const requestAccess = await postJson('/selection-assistant/helper/request-accessibility', {})
+  check(requestAccess.status === 200 && helperStub.calls.includes('request-accessibility'), 'POST helper/request-accessibility failed')
 
   const logs = await getJson('/selection-assistant/logs?lines=50')
   check(logs.status === 200 && logs.body.ok === true && typeof logs.body.text === 'string', 'GET logs failed')
