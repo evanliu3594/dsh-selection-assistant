@@ -33,6 +33,8 @@ export interface StatusCardProps {
   restart: () => Promise<void>
   /** Open the macOS Accessibility settings pane. */
   openPermissions: () => Promise<void>
+  /** Open the macOS Input Monitoring pane (27.3 event-tap path). */
+  openInputMonitoring: () => Promise<void>
   /** Clear a stale macOS Accessibility grant and ask the system again. */
   requestAccessibility: () => Promise<void>
 }
@@ -42,11 +44,21 @@ export interface StatusCardProps {
  * @param props - settings, helper state, and writers.
  * @returns the card element.
  */
-export function StatusCard({ t, settings, state, update, restart, openPermissions, requestAccessibility }: StatusCardProps) {
+export function StatusCard({
+  t,
+  settings,
+  state,
+  update,
+  restart,
+  openPermissions,
+  openInputMonitoring,
+  requestAccessibility,
+}: StatusCardProps) {
   const [busy, setBusy] = useState(false)
   const [restartError, setRestartError] = useState('')
   const [permissionBusy, setPermissionBusy] = useState(false)
   const [permissionRequestBusy, setPermissionRequestBusy] = useState(false)
+  const [inputMonitoringBusy, setInputMonitoringBusy] = useState(false)
   const [permissionRequested, setPermissionRequested] = useState(false)
   const [permissionError, setPermissionError] = useState('')
   const helper = state.helper
@@ -54,6 +66,9 @@ export function StatusCard({ t, settings, state, update, restart, openPermission
   const isMac = state.platform.os === 'darwin'
   // Tolerate a stale host half that predates the permissions field.
   const accessibility = state.platform.permissions?.accessibility ?? 'unknown'
+  const permissionScope = state.platform.permissions?.scope
+  const modernPermissions = permissionScope !== undefined
+  const inputMonitoring = state.platform.permissions?.inputMonitoring ?? 'unknown'
 
   const runRestart = async (): Promise<void> => {
     setBusy(true)
@@ -90,6 +105,18 @@ export function StatusCard({ t, settings, state, update, restart, openPermission
       setPermissionError(describeError(error))
     } finally {
       setPermissionRequestBusy(false)
+    }
+  }
+
+  const runOpenInputMonitoring = async (): Promise<void> => {
+    setInputMonitoringBusy(true)
+    setPermissionError('')
+    try {
+      await openInputMonitoring()
+    } catch (error) {
+      setPermissionError(describeError(error))
+    } finally {
+      setInputMonitoringBusy(false)
     }
   }
 
@@ -133,10 +160,39 @@ export function StatusCard({ t, settings, state, update, restart, openPermission
       {helperStatus === 'error' && typeof helper.lastError === 'string' && helper.lastError !== '' && (
         <p className="sa-error-text">{t('status.errorDetail', { message: helper.lastError })}</p>
       )}
-      {isMac && accessibility === 'granted' && (
+      {isMac && accessibility === 'granted' && !modernPermissions && (
         <p className="sa-muted">{t('status.accessibilityGranted')}</p>
       )}
-      {isMac && accessibility === 'denied' && (
+      {isMac && accessibility === 'granted' && modernPermissions && (
+        <p className="sa-muted">
+          {t(permissionScope === 'all' ? 'status.permissionScopeAll' : 'status.permissionScopeSome')}
+        </p>
+      )}
+      {isMac && accessibility === 'denied' && modernPermissions && (
+        <div className="sa-status-line">
+          <span className="sa-warn-text">{t('status.permission273Denied')}</span>
+          <span className="sa-spacer" />
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={permissionBusy}
+            onClick={() => { void runOpenPermissions() }}
+          >
+            {t('status.openPermission273')}
+          </Button>
+          {inputMonitoring !== 'granted' && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={inputMonitoringBusy}
+              onClick={() => { void runOpenInputMonitoring() }}
+            >
+              {t('status.openInputMonitoring')}
+            </Button>
+          )}
+        </div>
+      )}
+      {isMac && accessibility === 'denied' && !modernPermissions && (
         <div className="sa-status-line">
           <span className="sa-warn-text">{t('status.accessibilityDenied')}</span>
           <span className="sa-spacer" />
@@ -158,7 +214,22 @@ export function StatusCard({ t, settings, state, update, restart, openPermission
           </Button>
         </div>
       )}
-      {isMac && accessibility === 'denied' && permissionRequested && (
+      {isMac && modernPermissions && helperStatus === 'error' && accessibility === 'granted'
+        && permissionScope === 'some' && inputMonitoring === 'denied' && (
+        <div className="sa-status-line">
+          <span className="sa-warn-text">{t('status.inputMonitoringDenied')}</span>
+          <span className="sa-spacer" />
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={inputMonitoringBusy}
+            onClick={() => { void runOpenInputMonitoring() }}
+          >
+            {t('status.openInputMonitoring')}
+          </Button>
+        </div>
+      )}
+      {isMac && accessibility === 'denied' && !modernPermissions && permissionRequested && (
         <p className="sa-muted">{t('status.accessibilityRequested')}</p>
       )}
       {isMac && accessibility === 'unknown' && (

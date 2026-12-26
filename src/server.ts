@@ -10,7 +10,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { existsSync, readFileSync } from 'node:fs'
 import { once } from 'node:events'
-import type { ProviderOption, RouteError, Settings, StateDto } from './contract.js'
+import type { PermissionScope, ProviderOption, RouteError, Settings, StateDto } from './contract.js'
 import { PREVIEW_TEXT, ROUTE_PREFIX, type HelperKind } from './contract.js'
 import type { HelperManager } from './helper.js'
 import type { LlmBridge } from './llm.js'
@@ -48,6 +48,8 @@ export interface ServerDeps {
   platformReason: () => string
   /** Open the OS permission pane; macOS only, throws elsewhere. */
   openPermissions: () => Promise<void>
+  /** Open the macOS Input Monitoring pane (27.3 event-tap path). */
+  openInputMonitoring: () => Promise<void>
   onSettingsSaved: (next: Settings) => void
 }
 
@@ -55,7 +57,7 @@ export interface ServerDeps {
 interface StatusFrame {
   state?: unknown
   message?: unknown
-  permissions?: { accessibility?: unknown }
+  permissions?: { accessibility?: unknown; inputMonitoring?: unknown; scope?: unknown }
 }
 
 /** Write one JSON response. */
@@ -205,6 +207,15 @@ export function createSettingsHandler(deps: ServerDeps): (req: IncomingMessage, 
         }
         return sendJson(res, 200, { ok: true })
       }
+      if (path === `${ROUTE_PREFIX}/helper/open-input-monitoring`) {
+        if (method !== 'POST') return fail(res, 405, 'method-not-allowed', '该路由只支持 POST。')
+        try {
+          await deps.openInputMonitoring()
+        } catch (error) {
+          return fail(res, 409, 'open-input-monitoring-failed', error instanceof Error ? error.message : '无法打开输入监控设置。')
+        }
+        return sendJson(res, 200, { ok: true })
+      }
       if (path === `${ROUTE_PREFIX}/helper/request-accessibility`) {
         if (method !== 'POST') return fail(res, 405, 'method-not-allowed', '该路由只支持 POST。')
         try {
@@ -313,8 +324,15 @@ export class ActionServer {
       }
       if (url.pathname === '/v1/status' && req.method === 'POST') {
         const body = (await readJsonBody(req)) as StatusFrame | undefined
-        const accessibility = body?.permissions?.accessibility
+        const permissions = body?.permissions
+        const accessibility = permissions?.accessibility
         if (typeof accessibility === 'boolean') this.deps.helper.setAccessibility(accessibility)
+        if (typeof permissions?.inputMonitoring === 'boolean') {
+          this.deps.helper.setInputMonitoring(permissions.inputMonitoring)
+        }
+        if (permissions?.scope === 'none' || permissions?.scope === 'some' || permissions?.scope === 'all') {
+          this.deps.helper.setPermissionScope(permissions.scope as PermissionScope)
+        }
         // A macOS helper only reports ready after its event tap is installed, so
         // readiness implies the Accessibility grant even if the frame omits it.
         if (body?.state === 'ready' && process.platform === 'darwin' && typeof accessibility !== 'boolean') {
@@ -430,6 +448,7 @@ export function settingsRoutePaths(): string[] {
     `${ROUTE_PREFIX}/test`,
     `${ROUTE_PREFIX}/helper/restart`,
     `${ROUTE_PREFIX}/helper/open-permissions`,
+    `${ROUTE_PREFIX}/helper/open-input-monitoring`,
     `${ROUTE_PREFIX}/helper/request-accessibility`,
     `${ROUTE_PREFIX}/helper/preview`,
     `${ROUTE_PREFIX}/logs`,

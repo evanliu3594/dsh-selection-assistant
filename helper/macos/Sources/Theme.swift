@@ -156,6 +156,16 @@ struct AppStrings {
             ? "Accessibility permission is required. Open System Settings → Privacy & Security → Accessibility and allow SelectionAssistant (it may appear as 划词助手)."
             : "需要辅助功能权限：请在“系统设置 → 隐私与安全性 → 辅助功能”中允许 SelectionAssistant（可能显示为“划词助手”）。"
     }
+    var permission273Required: String {
+        en
+            ? "macOS 27.3: open System Settings → Privacy & Security → System & App Protection Override, add SelectionAssistant, choose Choose Apps, and select the apps you translate in. Then allow it under Input Monitoring."
+            : "macOS 27.3：请在“系统设置 → 隐私与安全性 → 系统与 App 保护覆盖”中添加 SelectionAssistant，选“选取 App”并只勾选需要划词的应用；再到“输入监控”中允许它。"
+    }
+    var inputMonitoringRequired: String {
+        en
+            ? "Input Monitoring is required for the global Control trigger: allow SelectionAssistant in System Settings → Privacy & Security → Input Monitoring, then restart the helper."
+            : "还需要输入监控权限：请在“系统设置 → 隐私与安全性 → 输入监控”中允许 SelectionAssistant，然后重启助手。"
+    }
 }
 
 // MARK: - Action icons (SF Symbols with ASCII fallback)

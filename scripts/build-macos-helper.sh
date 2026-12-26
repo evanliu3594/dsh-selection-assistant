@@ -100,13 +100,31 @@ cat > "$contents/Info.plist" <<'PLIST'
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>0.2.6</string>
+  <string>0.2.7</string>
   <key>CFBundleVersion</key>
   <string>1</string>
   <key>LSMinimumSystemVersion</key>
   <string>13.1</string>
   <key>LSUIElement</key>
   <true/>
+  <key>NSServices</key>
+  <array>
+    <dict>
+      <key>NSMessage</key>
+      <string>handleSelectionService</string>
+      <key>NSPortName</key>
+      <string>SelectionAssistant</string>
+      <key>NSSendTypes</key>
+      <array>
+        <string>public.utf8-plain-text</string>
+      </array>
+      <key>NSMenuItem</key>
+      <dict>
+        <key>default</key>
+        <string>用划词助手处理所选文字…</string>
+      </dict>
+    </dict>
+  </array>
   <key>NSHighResolutionCapable</key>
   <true/>
   <key>NSHumanReadableCopyright</key>
@@ -114,6 +132,14 @@ cat > "$contents/Info.plist" <<'PLIST'
 </dict>
 </plist>
 PLIST
+
+mkdir -p "$contents/Resources/en.lproj" "$contents/Resources/zh-Hans.lproj"
+cat > "$contents/Resources/en.lproj/ServicesMenu.strings" <<'STR'
+"用划词助手处理所选文字…" = "Process Selection with Selection Assistant…";
+STR
+cat > "$contents/Resources/zh-Hans.lproj/ServicesMenu.strings" <<'STR'
+"用划词助手处理所选文字…" = "用划词助手处理所选文字…";
+STR
 
 files=$(find "$sources" -type f -name '*.swift' | sort)
 if [ -z "$files" ]; then

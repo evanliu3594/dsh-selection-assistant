@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.2.7 (2026-12-26)
+
+适配 macOS 27.3 权限拆分，并新增零权限服务菜单入口。
+
+### 新增
+
+- macOS 服务菜单「用划词助手处理所选文字…」：系统把选中文字直接交给 helper，不申请 TCC 权限、不模拟 ⌘C、不安装事件 tap。可在 系统设置 → 键盘 → 键盘快捷键… → 服务 里给它设快捷键。
+- macOS 27.3 按 App 授权：支持「系统与 App 保护覆盖 → 选取 App」（只勾选需要的 App）+「输入监控」。helper 上报 `permissions.scope` 和 `permissions.inputMonitoring`，只对列表中的 App 触发；部分授权下先用 app 级 AX 选区，再用 `CGEvent.postToPid` 发 ⌘C。
+- 设置页显示 27.3 的授权范围（`scope`），新增「打开系统与 App 保护覆盖」与「打开输入监控设置」按钮和 `helper/open-input-monitoring` 路由。
+
+### 变更
+
+- macOS 27.3 起不再自动 `tccutil reset` 或请求授权；该流程只保留给 27.2 及以前。27.3 状态卡提示在「系统与 App 保护覆盖」中手动添加，并在重建后移除旧项重新添加。
+- 权限状态帧新增 `permissions.inputMonitoring` 与 `permissions.scope`（27.3+，可选）。
+- helper app 版本 0.2.7。
+
+### 验证
+
+- `build`、`probe`、`verify-host`（新增权限字段与路由断言）、`verify-client-bundle`、`verify-lang` PASS。
+- macOS 0.2.7 构建、selftest（`serviceOk=true`）、`verify-macos-helper --skip-build`、`verify-host-macos --skip-build` PASS。
+- `NSPerformService` 调用真实 helper 的服务入口，`helper.log` 出现 `触发 [service] app=划词助手 chars=13`。
+- 待人工验收：macOS 27.3 的「选取 App」+「输入监控」授权、长按 Control 真实链路和 full-scope 旧路径回归。
+
 ## 0.2.6 (2026-12-21)
 
 修复 macOS 从 npm 安装或更新后辅助功能授权静默失效、长按无法唤起。

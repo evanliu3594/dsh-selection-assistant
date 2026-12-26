@@ -34,6 +34,9 @@ export type HelperKind = 'powershell' | 'swift' | 'none'
 /** macOS Accessibility permission as last reported by the helper. */
 export type AccessibilityPermission = 'granted' | 'denied' | 'unknown'
 
+/** Scope of the macOS 27.3+ System & App Protection Override grant. */
+export type PermissionScope = 'none' | 'some' | 'all'
+
 /** One configurable toolbar action. */
 export interface ActionSettings {
   id: string
@@ -363,8 +366,14 @@ export interface StateDto {
     helperKind: HelperKind
     supported: boolean
     reason: string
-    /** Accessibility permission means macOS only; unknown elsewhere. */
-    permissions: { accessibility: AccessibilityPermission }
+    /** macOS permission report; unknown elsewhere. `scope` appears from macOS 27.3. */
+    permissions: {
+      accessibility: AccessibilityPermission
+      /** macOS 27.3+: global event-tap listening (Input Monitoring). */
+      inputMonitoring?: AccessibilityPermission
+      /** macOS 27.3+: System & App Protection Override grant scope. */
+      scope?: PermissionScope
+    }
   }
   defaults: { provider: string; model: string; reasoningEffort: string }
   paths: { dataDir: string; log: string }

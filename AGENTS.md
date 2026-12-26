@@ -29,12 +29,12 @@
 |---|---|---|
 | ① | 宿主半体运行在 DSH Host 的 Node 子进程，**不碰 Electron** | 实测 `dsh-desktop-host` 用 fork 启动运行时，插件拿不到 `BrowserWindow` |
 | ② | 悬浮工具栏/结果窗由独立 helper 进程提供 | 只有独立进程能跨应用置顶；Windows 用 PowerShell 7（未安装时 Windows PowerShell 5.1）+ WPF，macOS 用 Swift + AppKit |
-| ③ | 取词只用剪贴板路径：保存 → 复制快捷键 → 读 → 还原 | 无 UIA、无截屏，权限与隐私成本最低；Windows 为 Ctrl+C，macOS 为 ⌘C |
+| ③ | 取词以剪贴板路径为主：保存 → 复制快捷键 → 读 → 还原；macOS 复制失败时用 AX 读选区；服务菜单入口由系统直接传文字 | 不截屏；Windows 为 Ctrl+C，macOS 为 ⌘C；27.3 部分授权下用 postToPid |
 | ④ | 模型调用走 `ctx.llm.prepareCall()/stream()`，默认跟随 `agentDefaultModel` | 复用 DSH 的 DeepSeek 账号与模型路由，零凭据 |
 | ⑤ | 设置存 `<DSH_HOME>/selection-assistant/settings.json`，不走 plugin row config | 保存设置不应触发插件重启；row config 只留 dataDir/helperPath 两个引导项（旧 pwshPath 兼容） |
 | ⑥ | helper ↔ 宿主用回环 HTTP + 每次启动随机 token；SSE 流式 | helper 不依赖 DSH 鉴权，宿主不依赖 helper 内部结构 |
 | ⑦ | 每个动作一次独立模型调用，temperature 全局 | 与 Cherry 一致；暂不做多轮会话 |
-| ⑧ | 双平台：Windows 10/11 + macOS 13.1+ | 两个平台各有原生助手；其他系统插件不崩，设置页显示原因。macOS 需要辅助功能授权 |
+| ⑧ | 双平台：Windows 10/11 + macOS 13.1+ | 两个平台各有原生助手；其他系统插件不崩，设置页显示原因。macOS 27.3 起可零权限用服务菜单，或按 App 授权；27.2 及以前需要辅助功能授权 |
 | ⑨ | 不做「引用到 DSH 会话」与「Ask Agent」 | 需要 DSH 会话写入通道，超出本次范围；README 已写明 |
 
 ## 3. 接口与文件归属
@@ -71,7 +71,7 @@ node scripts/verify-host-macos.mjs      # 真实 HelperManager 启动 app + 预�
 - 在 DSH shell 里跑 `verify-host.mjs` 若出现挂起（loopback 与端点交互的沙箱限制），改用后台方式执行；脚本自身以 `process.exit` 收尾。
 - 浏览器半体没有浏览器内点击验证：产物注册面 + jsdom 冒烟已覆盖，视觉验收留给用户。
 - Windows 全局钩子的真实注入需交互式桌面会话：`helper/selftest.ps1 -RequireRealHook`。agent 会话为低完整性令牌，普通 selftest 该项 SKIP。
-- macOS 的辅助功能授权无法由 agent 代授予：自动验证覆盖编译、窗口渲染、SSE、LaunchServices 启动与健康退出；真实拖选取词与 ⌘C 需人工在系统设置授权后验收。
+- macOS 的系统授权无法由 agent 代授予（27.2 及以前为辅助功能；27.3 为系统与 App 保护覆盖 + 输入监控）：自动验证覆盖编译、窗口渲染、SSE、LaunchServices 启动与健康退出，以及 selftest 的零权限服务入口；真实授权、拖选取词与 ⌘C 需人工验收。
 - 安装后的完整链路验证记录见 `references/verification.md`。
 
 ## 5. 规则
@@ -82,13 +82,22 @@ node scripts/verify-host-macos.mjs      # 真实 HelperManager 启动 app + 预�
 - helper 进程只由宿主拉起与回收；stdin 关闭 = 宿主退出，helper 必须退出。
 - Windows 助手双运行时：`SelectionHook.cs` 保持 C# 5（Windows PowerShell 5.1 的 Add-Type 上限）；三个 `.ps1` 保存为 UTF-8 with BOM；时钟用 `Clock.NowMs`/`Get-NowMs`，不使用 `Environment.TickCount64`。
 - Windows 钩子只忽略助手自身的 `SendInput`（`dwExtraInfo` 标记）；ToDesk、远程桌面等外部注入输入按用户输入处理；取词兜底顺序为 `SendInput Ctrl+C` → `WM_COPY` → `PostMessage Ctrl+C`。
-- macOS 助手打包为 `helper/macos/bin/SelectionAssistant.app`，宿主用 LaunchServices（`open`）启动；直接 spawn 内层二进制的授权会算到 DSH 头上，不要改成 spawn。源码改动会让宿主在下次启动时重新编译；产物不提交。重新编译会改变 ad-hoc 签名，辅助功能授权可能需要重新添加。 0.2.6 起新 cdhash 首次未授权时 helper 自动 `tccutil reset Accessibility <bundleId>` 并 `AXIsProcessTrustedWithOptions(prompt: true)` 一次；`helper-state.json` 的 `accessibilityPromptedCdhash` 记录已请求的 cdhash，日常启动保持静默。
+- macOS 助手打包为 `helper/macos/bin/SelectionAssistant.app`，宿主用 LaunchServices（`open`）启动；直接 spawn 内层二进制的授权会算到 DSH 头上，不要改成 spawn。源码改动会让宿主在下次启动时重新编译；产物不提交。重新编译会改变 ad-hoc 签名，授权可能需要重新添加。27.2 及以前沿用 0.2.6：新 cdhash 首次未授权时自动 `tccutil reset Accessibility <bundleId>` 并 `AXIsProcessTrustedWithOptions(prompt: true)` 一次，`accessibilityPromptedCdhash` 记录已请求的 cdhash。27.3 起不自动 reset 或弹框，用户在系统设置手动添加。
+- macOS 27.3 权限：`Permissions.modernSnapshot()` 用 `kAXTrustedCheckTargetAllApplications` / `AXIsProcessTrusted()` 得 scope all/some/none，并上报 `permissions.inputMonitoring`。`scope=some` 需要 `CGPreflightListenEventAccess()` 为真才装 tap，只对 `kAXTrustedCheckOptionTargetBundleIdentifier` 允许的 App 触发；取词用 `AXUIElementCreateApplication(pid)`，复制用 `CGEvent.postToPid`。全系统 `AXUIElementCreateSystemWide` 和 `CGEventPost` 在部分授权下不可用。`scope=all` 保持旧路径。
+- macOS 零权限入口是 `NSServices`（`NSMessage=handleSelectionService`，`servicesProvider` 的 `handleSelectionService(_:userData:error:)`），系统通过 pasteboard 传选中文字。它不装事件 tap、不模拟 ⌘C。
 - macOS 没有 stdin 管道：助手每 2 秒请求宿主 `/v1/health`，连续 3 次失败即退出；宿主按 `helper-state.json` 的 pid 发 SIGTERM 停止。Windows 仍用 stdin EOF。
 - 文档语言直白、先结论后证据；不出现「不是……而是……」句式。
 - 未知字段、越界数值一律在宿主侧夹紧，不信任 settings.json 与请求体。
 - 公开仓库包含源码、构建产物、验证脚本、用户文档、设计文档（`references/`）与 `AGENTS.md`；`handoff/`、`diagnosis/`、`helper/preview/` 由 `.gitignore` 排除，不进入 git tree。发布前在临时副本里 `git init` + `git add -A` 核对 tracked 集合与泄漏。
 
 ## 6. 当前状态
+
+0.2.7（2026-12-26）适配 macOS 27.3 权限拆分并新增零权限服务入口：
+
+- 新增「服务」菜单项「用划词助手处理所选文字…」（`NSServices` + `servicesProvider`）。系统把选中文字直接交给 helper，不申请 TCC、不模拟 ⌘C、不安装事件 tap。selftest 用独立 pasteboard 覆盖该路径；另用 `NSPerformService` 对真实 helper 做过端到端验证。
+- 27.3 权限：helper 上报 `permissions.scope`（all/some/none）与 `permissions.inputMonitoring`；`scope=some` 必须同时有输入监控才装 tap，并且只对「选取 App」列表中的 App 触发。取词先用 app 级 AX 选区，再用 `postToPid` 发 ⌘C；`scope=all` 保持旧路径。
+- 27.3 不再自动 `tccutil reset` 或弹授权框。设置卡按 scope / 输入监控显示对应文案，并新增「打开系统与 App 保护覆盖」「打开输入监控设置」入口（`helper/open-input-monitoring` 路由）。
+- 验证：build、probe、verify-host、verify-client-bundle、verify-lang、verify-macos-helper、verify-host-macos PASS；Services 端到端 PASS。真实系统授权下的「选取 App」路径待人工验收。
 
 0.2.6 修复 macOS 从 npm 安装或更新后辅助功能授权静默失效：ad-hoc helper 重建后 cdhash 变化，TCC 仍留着旧 cdhash 的 allowed 记录（系统设置显示勾选，`AXIsProcessTrusted` 为 false）。新 cdhash 首次未授权时自动 `tccutil reset Accessibility <bundleId>` 并发一次系统授权请求，状态卡新增「重新授权」按钮和 `helper/request-accessibility` 路由。0.2.5 修复 macOS 每次 DSH 启动重复弹辅助功能权限提示：helper 启动检查改为静默模式，权限由设置页引导用户主动授予。0.2.4 在 0.2.3 基础上修复远程控制/合成输入下的触发与取词；Windows 实机已验证，已推送 `main`（`ff306c0`），macOS 端补上远程注入 Ctrl 与 AX 取词兜底，验证见下。0.2.3 新增翻译语言设置与本地预判；0.2.2 新增 Windows PowerShell 5.1 兜底；0.2.1 已合并到 `main`，并已安装进 desktop profile（Windows 实机，`application: applied`）。Windows 0.1.0 行为保留，0.2.1 新增结果窗几何固化与多窗口堆叠，两端均已实现。
 
@@ -172,7 +181,7 @@ macOS 0.2.3 兼容验证（2026-11-10，macOS 27.2 arm64、Swift 6.4.2、Node 26
 
 待人工验收：macOS 真实应用（浏览器/TextEdit）拖选与长按 Control、两端 pin 叠窗与几何恢复、深色主题、多屏/混合 DPI、真实 DeepSeek 端到端。
 
-注意：macOS 辅助功能授权无法由 agent 代授予。重新编译 app 会改变 ad-hoc 签名，授权可能需要重新勾选。宿主 `src/` 改动后，用 `plugin_manager` 移除并重新安装 bundle 可即时生效（本次实测 `application: applied`）；直接替换文件不会热重载，必要时完整重启 DSH。macOS 助手源码改动后宿主下次启动会重新编译 app；浏览器半体更新后重建 `lib/` 并刷新设置页。
+注意：macOS 系统授权无法由 agent 代授予（27.2 及以前看辅助功能；27.3 看系统与 App 保护覆盖和输入监控）。重新编译 app 会改变 ad-hoc 签名，授权可能需要重新勾选。宿主 `src/` 改动后，用 `plugin_manager` 移除并重新安装 bundle 可即时生效（本次实测 `application: applied`）；直接替换文件不会热重载，必要时完整重启 DSH。macOS 助手源码改动后宿主下次启动会重新编译 app；浏览器半体更新后重建 `lib/` 并刷新设置页。
 
 ## 7. 参考
 

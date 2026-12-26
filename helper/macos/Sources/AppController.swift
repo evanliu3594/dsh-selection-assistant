@@ -35,6 +35,27 @@ final class ResultSession {
     var isPinned: Bool { window.isPinned }
 }
 
+/// Receives selections delivered through the system Services menu. macOS
+/// passes the selected text in the pasteboard, so this path needs no TCC
+/// permission and no synthetic keyboard events.
+final class SelectionServicesProvider: NSObject {
+    weak var controller: AppController?
+
+    @objc func handleSelectionService(
+        _ pboard: NSPasteboard,
+        userData: String,
+        error: AutoreleasingUnsafeMutablePointer<NSString>
+    ) {
+        guard let controller else {
+            error.pointee = "划词助手未就绪" as NSString
+            return
+        }
+        if let message = controller.handleServicePasteboard(pboard) {
+            error.pointee = message as NSString
+        }
+    }
+}
+
 final class AppController {
     // MARK: Configuration and shared services
 
@@ -46,6 +67,7 @@ final class AppController {
     let logger = Logger.shared
     let clipboard = ClipboardManager()
     let monitor = SelectionMonitor.shared
+    let serviceProvider = SelectionServicesProvider()
 
     static let sampleSelectionText = "DeepSeek Harness 是一个本地 AI 智能体运行环境。选中这段文字并长按 Control，就能看到划词助手。"
 
@@ -103,6 +125,8 @@ final class AppController {
     private var tapInstalled = false
     private var permissionDeniedReported = false
     private var tapErrorReported = false
+    private var lastModernPermission: Permissions.Snapshot?
+    private var servicesInstalled = false
     private var nextPermissionCheck: TimeInterval = 0
     private var readyReported = false
     private var nextHealthCheck: TimeInterval = 0
@@ -129,6 +153,7 @@ final class AppController {
         logger.info("助手启动 pid=\(getpid()) endpoint=\(endpoint) mode=\(config.trigger.mode.rawValue) selftest=\(isSelftest) noPermissionPrompt=\(options.noPermissionPrompt)")
         installSignalHandlers()
         startPump()
+        installServices()
 
         if isSelftest {
             if config.trigger.mode == .shortcut && !shortcutSpec.isUsable {
@@ -456,6 +481,51 @@ final class AppController {
         selectionCandidate = nil
     }
 
+    // MARK: macOS Services entry (zero permission)
+
+    /// Register the Services menu item declared in Info.plist. macOS hands the
+    /// selected text to us in a pasteboard; this path reads no other app and
+    /// synthesizes no input, so it needs neither Accessibility nor Input
+    /// Monitoring.
+    private func installServices() {
+        guard !servicesInstalled else { return }
+        servicesInstalled = true
+        serviceProvider.controller = self
+        NSApp.servicesProvider = serviceProvider
+        NSUpdateDynamicServices()
+        logger.info("macOS 服务菜单入口已注册")
+    }
+
+    /// Handle a Services pasteboard. Returns an error message for the caller,
+    /// or nil on success. Internal so the selftest can exercise the same path.
+    func handleServicePasteboard(_ pboard: NSPasteboard) -> String? {
+        guard let text = pboard.string(forType: .string),
+              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            logger.warn("服务调用没有文字")
+            return "没有收到选中的文字"
+        }
+        triggerServiceSelection(text: text)
+        return nil
+    }
+
+    private func triggerServiceSelection(text: String) {
+        guard !shuttingDown else { return }
+        let app = AppInfo.frontmost()
+        if let app, !appAllowed(app) {
+            logger.debug("忽略服务触发：应用过滤命中 app=\(app.name)")
+            return
+        }
+        resetTriggerState()
+        selectionText = text
+        if let app {
+            selectionApp = app.name.isEmpty ? app.executable : app.name
+        } else {
+            selectionApp = "service"
+        }
+        logger.info("触发 [service] app=\(selectionApp) chars=\(text.count)")
+        showToolbar(at: NSEvent.mouseLocation)
+    }
+
     // MARK: Capture + trigger
 
     private func triggerSelection(point: CGPoint, reason: String) {
@@ -473,9 +543,16 @@ final class AppController {
             logger.debug("忽略触发：应用过滤命中 app=\(app.name)")
             return
         }
+        if #available(macOS 27.3, *) {
+            if let snapshot = Permissions.modernSnapshot(), snapshot.scope == "some",
+               !Permissions.targetTrusted(bundleId: app.bundleId) {
+                logger.info("忽略触发：\(app.name) 不在“系统与 App 保护覆盖”的选取 App 列表")
+                return
+            }
+        }
 
         capturing = true
-        let text = captureSelectedText()
+        let text = captureSelectedText(for: app)
         capturing = false
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             logger.debug("忽略触发：未取到文本")
@@ -487,7 +564,12 @@ final class AppController {
         showToolbar(at: point)
     }
 
-    private func captureSelectedText() -> String {
+    private func captureSelectedText(for app: AppInfo) -> String {
+        if #available(macOS 27.3, *) {
+            if let snapshot = Permissions.modernSnapshot(), snapshot.scope == "some" {
+                return captureSelectedTextModern(for: app)
+            }
+        }
         let snapshot = clipboard.save()
         if !snapshot.saved {
             logger.warn("剪贴板不可读，取消本次取词")
@@ -512,15 +594,50 @@ final class AppController {
         return text
     }
 
-    private func selectedTextFromAccessibility() -> String {
-        let system = AXUIElementCreateSystemWide()
+    /// macOS 27.3: read the selected text through the app's own AX element
+    /// first. Under a Choose Apps grant the system-wide element is denied and
+    /// the app-level element is the only permitted way in. CGEventPost is also
+    /// dropped there, so the clipboard fallback targets the app's pid.
+    @available(macOS 27.3, *)
+    private func captureSelectedTextModern(for app: AppInfo) -> String {
+        let axText = selectedTextFromAccessibility(pid: app.pid)
+        if !axText.isEmpty {
+            logger.info("取词: App 选区")
+            return axText
+        }
+        let snapshot = clipboard.save()
+        if !snapshot.saved {
+            logger.warn("剪贴板不可读，取消本次取词")
+            return ""
+        }
+        clipboard.clear()
+        monitor.sendCmdC(toPid: app.pid)
+        usleep(UInt32(config.trigger.captureDelayMs) * 1000)
+        var text = ""
+        for attempt in 0..<4 {
+            text = clipboard.readText() ?? ""
+            if !text.isEmpty { break }
+            if attempt < 3 { usleep(50_000) }
+        }
+        clipboard.restore(snapshot)
+        return text
+    }
+
+    private func selectedTextFromAccessibility(pid: pid_t? = nil) -> String {
+        let root = pid.map { AXUIElementCreateApplication($0) } ?? AXUIElementCreateSystemWide()
         var focusedValue: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focusedValue) == .success,
-              let focusedValue else { return "" }
+        let focusedError = AXUIElementCopyAttributeValue(root, kAXFocusedUIElementAttribute as CFString, &focusedValue)
+        guard focusedError == .success, let focusedValue else {
+            logger.debug("AX 焦点元素读取失败 code=\(focusedError.rawValue)")
+            return ""
+        }
         let element = unsafeBitCast(focusedValue, to: AXUIElement.self)
         var selectedValue: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(element, kAXSelectedTextAttribute as CFString, &selectedValue) == .success,
-              let selectedText = selectedValue as? String else { return "" }
+        let selectedError = AXUIElementCopyAttributeValue(element, kAXSelectedTextAttribute as CFString, &selectedValue)
+        guard selectedError == .success, let selectedText = selectedValue as? String else {
+            logger.debug("AX 选区读取失败 code=\(selectedError.rawValue)")
+            return ""
+        }
         return selectedText
     }
 
@@ -929,6 +1046,12 @@ final class AppController {
 
     private func checkPermission(initial: Bool) {
         guard !tapInstalled, !shuttingDown else { return }
+        if #available(macOS 27.3, *) {
+            if let snapshot = Permissions.modernSnapshot() {
+                checkModernPermission(snapshot)
+                return
+            }
+        }
         // Match Cherry Studio's macOS flow: startup checks stay silent. The user
         // grants permission from the settings card; prompting here made macOS
         // show the TCC dialog on every DSH launch while access was denied.
@@ -966,12 +1089,62 @@ final class AppController {
         }
     }
 
+    /// macOS 27.3+: Accessibility was split into Accessibility (assistive
+    /// apps only) and System & App Protection Override. The latter is either
+    /// full (scope all) or app-scoped (scope some). An event tap also needs
+    /// Input Monitoring unless the full override covers it. Never call
+    /// tapCreate before this check: a denied attempt is recorded as Denied.
+    @available(macOS 27.3, *)
+    private func checkModernPermission(_ snapshot: Permissions.Snapshot) {
+        let changed = snapshot != lastModernPermission
+        lastModernPermission = snapshot
+        let canListen = snapshot.scope == "all" || snapshot.inputMonitoring
+        if snapshot.accessibility && canListen {
+            if monitor.installed {
+                tapInstalled = true
+                if !readyReported {
+                    readyReported = true
+                    postStatus(state: "ready", message: "", accessibility: true, permission: snapshot)
+                }
+                return
+            }
+            monitor.install { [weak self] ok, error in
+                guard let self, !self.shuttingDown else { return }
+                if ok {
+                    self.tapInstalled = true
+                    self.logger.info("全局事件 tap 安装成功")
+                    if !self.readyReported {
+                        self.readyReported = true
+                        self.postStatus(state: "ready", message: "", accessibility: true, permission: snapshot)
+                    }
+                } else {
+                    self.logger.error("事件 tap 安装失败: \(error ?? "unknown")")
+                    if !self.tapErrorReported {
+                        self.tapErrorReported = true
+                        self.postStatus(state: "error", message: error ?? "事件 tap 安装失败", accessibility: true, permission: snapshot)
+                    }
+                }
+            }
+            return
+        }
+        guard changed else { return }
+        let message = snapshot.accessibility ? strings.inputMonitoringRequired : strings.permission273Required
+        logger.warn(snapshot.accessibility ? "缺少输入监控权限，等待用户授权" : "缺少系统与 App 保护覆盖权限，等待用户授权")
+        postStatus(state: "error", message: message, accessibility: snapshot.accessibility, permission: snapshot)
+    }
+
     /// A rebuilt ad-hoc helper has a new cdhash. macOS keeps showing the old
     /// Accessibility row as enabled while the trust check is false. Once per
     /// new cdhash, clear that stale record and ask for the grant prompt again;
     /// this keeps ordinary launches silent after the first prompt.
     private func maybePromptAccessibilityForNewBuild() {
         guard !isSelftest, !options.noPermissionPrompt, !shuttingDown else { return }
+        if #available(macOS 27.3, *) {
+            // 27.3 does not prompt non-entitled apps, and the grant is now a
+            // Choose Apps list the user maintains. Clearing it automatically
+            // would erase that list, so the settings card does the guiding.
+            return
+        }
         guard !Permissions.accessibilityTrusted(prompt: false) else { return }
         guard let cdhash = Permissions.codeDirectoryHash(),
               cdhash != state.accessibilityPromptedCdhash else { return }
@@ -982,6 +1155,10 @@ final class AppController {
     /// `tccutil reset` removes the stale cdhash requirement before the prompt
     /// re-adds this build to System Settings, switched off and ready for a flip.
     private func requestAccessibility() {
+        if #available(macOS 27.3, *) {
+            logger.info("macOS 27.3 起需在系统设置中手动添加；未清除授权记录")
+            return
+        }
         guard !shuttingDown, !Permissions.accessibilityTrusted(prompt: false) else { return }
         if let bundleId = Bundle.main.bundleIdentifier, !bundleId.isEmpty {
             let reset = Process()
@@ -1001,12 +1178,22 @@ final class AppController {
         logger.info("已发起辅助功能授权请求")
     }
 
-    private func postStatus(state: String, message: String, accessibility: Bool) {
+    private func postStatus(
+        state: String,
+        message: String,
+        accessibility: Bool,
+        permission: Permissions.Snapshot? = nil
+    ) {
         guard !isSelftest, !config.endpoint.isEmpty else { return }
+        var permissions: [String: Any] = ["accessibility": accessibility]
+        if let permission {
+            permissions["inputMonitoring"] = permission.inputMonitoring
+            permissions["scope"] = permission.scope
+        }
         let body: [String: Any] = [
             "state": state,
             "message": message,
-            "permissions": ["accessibility": accessibility],
+            "permissions": permissions,
         ]
         let endpoint = config.endpoint
         let token = config.token

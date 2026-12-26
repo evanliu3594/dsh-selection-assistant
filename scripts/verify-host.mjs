@@ -90,6 +90,12 @@ const helperStub = {
   setAccessibility: granted => {
     helperStub.calls.push(`accessibility:${String(granted)}`)
   },
+  setInputMonitoring: granted => {
+    helperStub.calls.push(`inputMonitoring:${String(granted)}`)
+  },
+  setPermissionScope: scope => {
+    helperStub.calls.push(`scope:${String(scope)}`)
+  },
   markReady: () => {
     helperStub.calls.push('ready')
   },
@@ -190,6 +196,9 @@ const deps = {
   openPermissions: async () => {
     helperStub.calls.push('open-permissions')
   },
+  openInputMonitoring: async () => {
+    helperStub.calls.push('open-input-monitoring')
+  },
   onSettingsSaved: () => {},
 }
 
@@ -274,6 +283,9 @@ async function postJson(path, body) {
   const permissions = await postJson('/selection-assistant/helper/open-permissions', {})
   check(permissions.status === 200 && helperStub.calls.includes('open-permissions'), 'POST helper/open-permissions failed')
 
+  const inputMonitoring = await postJson('/selection-assistant/helper/open-input-monitoring', {})
+  check(inputMonitoring.status === 200 && helperStub.calls.includes('open-input-monitoring'), 'POST helper/open-input-monitoring failed')
+
   const requestAccess = await postJson('/selection-assistant/helper/request-accessibility', {})
   check(requestAccess.status === 200 && helperStub.calls.includes('request-accessibility'), 'POST helper/request-accessibility failed')
 
@@ -318,6 +330,18 @@ async function postJson(path, body) {
   )
   check(statusPermission.status === 200, 'POST /v1/status with permissions failed')
   check(helperStub.calls.includes('accessibility:true'), 'permissions.accessibility did not reach the helper manager')
+
+  const statusModern = await call(
+    'POST',
+    '/v1/status',
+    auth,
+    JSON.stringify({ state: 'ready', permissions: { accessibility: true, inputMonitoring: false, scope: 'some' } }),
+  )
+  check(statusModern.status === 200, 'POST /v1/status with macOS 27.3 permissions failed')
+  check(helperStub.calls.includes('inputMonitoring:false'), 'permissions.inputMonitoring did not reach the helper manager')
+  check(helperStub.calls.includes('scope:some'), 'permissions.scope did not reach the helper manager')
+  await call('POST', '/v1/status', auth, JSON.stringify({ permissions: { scope: 'bogus' } }))
+  check(!helperStub.calls.includes('scope:bogus'), 'invalid permission scope was accepted')
 
   const log = await call('POST', '/v1/log', auth, JSON.stringify({ level: 'warn', message: 'hello' }))
   check(log.status === 200, 'POST /v1/log failed')

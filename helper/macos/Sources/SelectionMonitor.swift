@@ -21,10 +21,55 @@ struct HookEvent {
 }
 
 enum Permissions {
+    /// Permission state reported by macOS 27.3+. Older systems keep the
+    /// legacy Accessibility-only state (nil from `modernSnapshot`).
+    struct Snapshot: Equatable {
+        var accessibility: Bool
+        var inputMonitoring: Bool
+        var scope: String
+    }
+
     static func accessibilityTrusted(prompt: Bool) -> Bool {
         let key = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
         let options = [key: prompt] as CFDictionary
         return AXIsProcessTrustedWithOptions(options)
+    }
+
+    /// macOS 27.3 split Device Control and Data Access into Accessibility
+    /// (assistive apps only) and System & App Protection Override. Its support
+    /// is app-scoped via kAXTrustedCheckOptionTargetBundleIdentifier.
+    @available(macOS 27.3, *)
+    static func allApplicationsTrusted() -> Bool {
+        let targetKey = kAXTrustedCheckOptionTargetBundleIdentifier as String
+        let target = kAXTrustedCheckTargetAllApplications as String
+        let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+        let options: [String: Any] = [targetKey: target, promptKey: false]
+        return AXIsProcessTrustedWithOptions(options as CFDictionary)
+    }
+
+    /// Whether the current process may read the named app's accessibility
+    /// data. Returns false when the app is not in the Choose Apps list. For an
+    /// Ask First target the system may still ask on the first AX request.
+    @available(macOS 27.3, *)
+    static func targetTrusted(bundleId: String) -> Bool {
+        guard !bundleId.isEmpty else { return false }
+        let targetKey = kAXTrustedCheckOptionTargetBundleIdentifier as String
+        let promptKey = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
+        let options: [String: Any] = [targetKey: bundleId, promptKey: false]
+        return AXIsProcessTrustedWithOptions(options as CFDictionary)
+    }
+
+    /// nil on systems before macOS 27.3 where the old Accessibility check applies.
+    static func modernSnapshot() -> Snapshot? {
+        guard #available(macOS 27.3, *) else { return nil }
+        let anyTrusted = AXIsProcessTrusted()
+        let allTrusted = allApplicationsTrusted()
+        let scope = allTrusted ? "all" : (anyTrusted ? "some" : "none")
+        return Snapshot(
+            accessibility: anyTrusted,
+            inputMonitoring: CGPreflightListenEventAccess(),
+            scope: scope
+        )
     }
 
     /// The cdhash of this app's ad-hoc signature. TCC keys Accessibility to it,
@@ -277,32 +322,38 @@ final class SelectionMonitor {
     }
 
     /// Sends Cmd+C without disturbing a physically held Control key.
-    func sendCmdC() {
+    func sendCmdC(toPid: pid_t? = nil) {
         let controlHeld = currentFlags().contains(.maskControl)
         if controlHeld {
-            postKey(CGKeyCode(59), down: false, flags: [])
+            postKey(CGKeyCode(59), down: false, flags: [], toPid: toPid)
             usleep(6000)
         }
-        postKey(CGKeyCode(55), down: true, flags: [.maskCommand])
+        postKey(CGKeyCode(55), down: true, flags: [.maskCommand], toPid: toPid)
         usleep(6000)
-        postKey(CGKeyCode(8), down: true, flags: [.maskCommand])
+        postKey(CGKeyCode(8), down: true, flags: [.maskCommand], toPid: toPid)
         usleep(8000)
-        postKey(CGKeyCode(8), down: false, flags: [.maskCommand])
+        postKey(CGKeyCode(8), down: false, flags: [.maskCommand], toPid: toPid)
         usleep(6000)
-        postKey(CGKeyCode(55), down: false, flags: [])
+        postKey(CGKeyCode(55), down: false, flags: [], toPid: toPid)
         usleep(6000)
         if controlHeld {
-            postKey(CGKeyCode(59), down: true, flags: [.maskControl])
+            postKey(CGKeyCode(59), down: true, flags: [.maskControl], toPid: toPid)
         }
     }
 
-    private func postKey(_ keyCode: CGKeyCode, down: Bool, flags: CGEventFlags) {
+    private func postKey(_ keyCode: CGKeyCode, down: Bool, flags: CGEventFlags, toPid: pid_t? = nil) {
         guard let source = CGEventSource(stateID: .hidSystemState),
               let event = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: down) else {
             return
         }
         event.flags = flags
         event.setIntegerValueField(.eventSourceUserData, value: magic)
-        event.post(tap: .cghidEventTap)
+        if let pid = toPid {
+            // Per-target System & App Protection Override allows posting to a
+            // granted app, while CGEventPost to the HID stream is dropped.
+            event.postToPid(pid)
+        } else {
+            event.post(tap: .cghidEventTap)
+        }
     }
 }

@@ -25,10 +25,12 @@ deepseek-harness 的划词工具插件：在任意软件里选中文字，默认
 | 系统 | Windows 10/11 | macOS 13.1 及以上 |
 | 原生助手 | Windows PowerShell 5.1 / PowerShell 7+ | Swift + AppKit，打包为 `SelectionAssistant.app` |
 | 构建工具 | 无 | Xcode Command Line Tools（`xcode-select --install`） |
-| 系统权限 | 无 | 辅助功能（全局事件 tap + ⌘C） |
+| 系统权限 | 无 | macOS 27.3 起可零权限用服务菜单；长按 Control 需要「系统与 App 保护覆盖（选取 App）」+「输入监控」（27.2 及以前为「辅助功能」） |
 | DSH | 0.2.x 桌面版，需要 `llm` 服务 | 同左 |
 
 不需要额外 API Key、不需要管理员权限
+
+macOS 27.3 更新后请先看 [macOS 27.3 权限说明](#macos-273-权限说明)：最省权限的做法是服务菜单入口，不需要任何系统权限。
 
 ## 安装
 
@@ -56,9 +58,9 @@ dsh plugin --profile desktop add https://github.com/evanliu3594/dsh-selection-as
 
 打开 设置 → 划词助手，确认状态卡显示「运行中」。
 
-### macOS 辅助功能授权
+### macOS 27.2 及以前：辅助功能授权
 
-macOS 需要「辅助功能」权限才能监听全局事件并发送 ⌘C。helper 启动时做静默检查；只有首次安装、或 helper 重新编译后 cdhash 变化时，才自动清理旧授权记录并发一次系统授权请求（同一个 cdhash 只请求一次）。
+macOS 27.2 及以前需要「辅助功能」权限才能监听全局事件并发送 ⌘C。helper 启动时做静默检查；只有首次安装、或 helper 重新编译后 cdhash 变化时，才自动清理旧授权记录并发一次系统授权请求（同一个 cdhash 只请求一次）。macOS 27.3 及以后请看下一节。
 
 1. 首次安装或更新后，在系统弹窗里点「打开系统设置」；
 2. 在 系统设置 → 隐私与安全性 → 辅助功能 中打开 `SelectionAssistant` 的开关（列表里可能显示为“划词助手”）；
@@ -66,7 +68,52 @@ macOS 需要「辅助功能」权限才能监听全局事件并发送 ⌘C。hel
 
 没有弹窗或先关掉了：点状态卡的「重新授权」。它会清理旧记录并再次发起系统授权请求。也可以点「打开辅助功能设置」，用 `+` 选择 `helper/macos/bin/SelectionAssistant.app`；不要选 app 里的内层二进制。
 
-权限按「负责进程」判定：辅助功能授权属于 `SelectionAssistant.app` 自己，给 DeepSeek Harness 授权不会让助手获得权限。helper 是 ad-hoc 签名，重新编译会改变 cdhash，旧授权随之失效。日常启动（cdhash 未变）保持静默，不会重复弹窗。
+## macOS 27.3 权限说明
+
+macOS 27.3 把原来的「设备控制与数据访问」拆成两项设置：「系统与 App 保护覆盖」和「无障碍」。普通 App 不能再自己弹出授权框；「无障碍」只列出 Apple 指定的辅助技术。原来在「辅助功能」里添加 App 的授权，现在归到「系统与 App 保护覆盖」。
+
+本项目在 macOS 27.3 上有三种用法。按需要选一种，不需要全部都开。
+
+| 用法 | 需要的系统权限 | 适合 |
+|---|---|---|
+| 服务菜单（零权限） | 无 | 想用尽量少的权限，偶尔划词翻译 |
+| 选取 App | 系统与 App 保护覆盖 → 选取 App；输入监控 | 想保留长按 Control，只在自己常用的 App 里用 |
+| 覆盖系统保护 | 系统与 App 保护覆盖 → 覆盖系统保护 | 要在所有 App 里用长按 Control，权限范围最大 |
+
+「系统与 App 保护覆盖」是 macOS 27.3 放置辅助功能 API 的位置，系统会把它描述为能控制其他 App、访问所有数据。helper 用这个权限读取当前选区，并在需要时向目标 App 发送 ⌘C；它不扫描文件，也不读屏幕内容。
+
+### 零权限：服务菜单
+
+1. 在任意 App 里选中文字，点右键 → 服务 → 「用划词助手处理所选文字…」。工具栏会出现。
+2. 可以给它设一个快捷键：系统设置 → 键盘 → 键盘快捷键… → 服务 → 文本 → 找到「用划词助手处理所选文字…」，点右侧添加快捷键。以后选中文字后按这个快捷键。
+3. 这条路径由系统把选中的文字交给助手。它不需要 TCC 授权，不模拟 ⌘C，也不安装事件 tap。
+
+服务菜单的名称随系统语言变化。中文系统显示「用划词助手处理所选文字…」，英文系统显示「Process Selection with Selection Assistant…」。
+
+### 按 App 授权：保留长按 Control
+
+1. 打开 系统设置 → 隐私与安全性 → 系统与 App 保护覆盖（英文界面：System & App Protection Override），点 +，选 `SelectionAssistant`，再选「选取 App」（Choose Apps）。
+2. 在「选取 App」里只勾选需要划词的应用，例如 Safari、Microsoft Edge、Word。每个 App 的权限选「始终」（At Any Time）；选「先请求许可」（Ask First）时，第一次读取选区的 App 会单独询问，允许后再划一次词。
+3. 打开 系统设置 → 隐私与安全性 → 输入监控（Input Monitoring），点 +，选 `SelectionAssistant`，打开开关。
+4. 回到 DSH → 设置 → 划词助手，点「重启助手」。状态卡应显示「运行中」和「已允许“选取 App”」。
+5. 只在这个列表里的 App 中长按 Control 才会触发。助手用该 App 自己的辅助功能元素读取选区；读不到时用 `CGEvent.postToPid` 只向这个 App 发送 ⌘C。
+
+### 覆盖系统保护：旧体验
+
+只有在所有 App 里都需要长按 Control 时才选「覆盖系统保护」（Override System Protections）。系统会连续确认 5 项风险。27.2 及以前授予的权限在升级后仍然有效。若长按 Control 没有反应，再确认「输入监控」里已允许 `SelectionAssistant`。
+
+### 更新或重新构建后
+
+helper 使用 ad-hoc 签名。重新构建会改变它的 cdhash，旧授权在系统设置里可能仍显示为已勾选，实际已经失效。
+
+0.2.7 起，macOS 27.3 下不再自动执行 `tccutil reset`，也不再主动弹授权框。系统不允许普通 App 自己弹这个框。请到「系统与 App 保护覆盖」里移除旧的 SelectionAssistant 项，再按上面的步骤重新添加。需要手动清理时，在终端运行：
+
+```bash
+tccutil reset Accessibility com.evanliu3594.dsh-selection-assistant.helper
+tccutil reset ListenEvent com.evanliu3594.dsh-selection-assistant.helper
+```
+
+本项目不申请屏幕录制、完全磁盘访问或 Apple Events 权限。服务菜单路径不安装全局事件监听。
 
 ## 使用
 
@@ -83,7 +130,7 @@ macOS 需要「辅助功能」权限才能监听全局事件并发送 ⌘C。hel
 
 | 分区 | 内容 |
 |---|---|
-| 状态 | 启用开关、助手进程状态、macOS 辅助功能权限、重启 |
+| 状态 | 启用开关、助手进程状态、macOS 权限状态（27.3 显示授权范围与输入监控）、重启 |
 | 触发方式 | 选中文字 / 长按触发键 / 快捷键；长按时长；快捷键 |
 | 翻译语言 | 目标语言（默认取本机显示语言）、备选语言（默认 English）；本地判断源语言后分流 |
 | 工具栏 | 紧凑模式（只显示图标）、最多直显动作数、缩放 |
@@ -131,19 +178,20 @@ macOS:   ~/.dsh/selection-assistant/
 ## 安全边界
 
 - 回环服务只绑 `127.0.0.1`，每次启动生成新 token，请求必须带 `Authorization: Bearer`。
-- 取词只走「保存剪贴板 → 复制快捷键 → 读剪贴板 → 还原剪贴板」，不读 UI Automation，不截屏。
+- 取词走「保存剪贴板 → 复制快捷键 → 读剪贴板 → 还原剪贴板」；macOS 复制失败时读取当前选区。服务菜单路径由系统直接传入所选文字。只读当前选取的文字，不截屏。
 - 插件不落任何凭据；模型调用复用 DSH 自己的账号/密钥与模型路由。
 - 设置页路由只挂在 DSH 自己的 web 服务上，同源、无 CORS 头。
 - 助手进程从插件目录运行，日志不含剪贴板内容。
-- macOS 只申请辅助功能权限，不申请录屏、输入监控或完全磁盘访问。
+- macOS 不申请屏幕录制、全盘访问或 Apple Events。服务菜单入口不需要 TCC 权限；长按 Control 在 27.3 上使用「系统与 App 保护覆盖（选取 App）」和「输入监控」，27.2 及以前只使用「辅助功能」。
 
 ## 已知限制
 
 - 支持 Windows 10/11 与 macOS 13.1+；Linux 不支持。
-- 取词优先使用剪贴板；macOS 在模拟 ⌘C 失败时会回退读取辅助功能选区。远程控制软件注入的输入已按用户输入处理；剪贴板被占用或应用不暴露选区时可能取不到文本。
+- 取词优先使用剪贴板；macOS 在模拟 ⌘C 失败时会回退读取辅助功能选区。macOS 27.3 的「选取 App」授权下先读该 App 的 AX 选区，再用 `postToPid` 发送 ⌘C。远程控制软件注入的输入已按用户输入处理；剪贴板被占用或应用不暴露选区时可能取不到文本。
 - 应用过滤在 Windows 按进程名匹配，在 macOS 按应用名、Bundle ID 或可执行文件名匹配。
 - macOS 从 App Store 或部分沙箱应用取词时，系统可能忽略模拟的 ⌘C。
-- macOS helper 是 ad-hoc 签名，每次重新编译会改变 cdhash 并让旧授权失效。0.2.6 起新 cdhash 的首次启动会 `tccutil reset` 并请求一次系统授权；状态卡「重新授权」可随时再触发。
+- macOS helper 是 ad-hoc 签名，每次重新编译会改变 cdhash 并让旧授权失效。0.2.7 起，macOS 27.3 不再自动 reset 或弹授权框：请在「系统与 App 保护覆盖」中移除旧项后重新添加。27.2 及以前仍沿用 0.2.6 的自动 reset 与授权请求。
+- macOS 27.3 的「选取 App」只对列表中勾选的应用生效；未勾选的应用不会触发长按 Control。所有应用都可用时选「覆盖系统保护」，或改用零权限的服务菜单。
 - 高级区「预览工具栏」需要助手进程正在运行。
 - macOS 宿主退出后，助手通过 `/v1/health` 检测到宿主消失并在约 6 秒内退出。
 - 不支持 Cherry Studio 的「Ask Agent / 引用到对话」动作；本插件的结果窗不回到 DSH 会话里。
@@ -157,11 +205,13 @@ macOS:   ~/.dsh/selection-assistant/
 |---|---|
 | 设置里没有「划词助手」入口 | 完整重启 DSH；设置页由启动时装配的浏览器产物提供，刷新页面不够 |
 | Windows 状态卡提示找不到 PowerShell | 设置 → 高级 → 助手路径，填 `(Get-Command pwsh).Source` 的输出；没有 PowerShell 7 时填 `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe` |
-| macOS 状态卡提示「需要辅助功能权限」 | 先点「重新授权」，按系统弹窗打开系统设置并打开 SelectionAssistant 开关。仍失败时点「打开辅助功能设置」手动添加 app，或重启助手 |
-| 每次启动 DSH 都弹辅助功能提示 | 0.2.6 起每个新 cdhash 只自动请求一次（授权前）；授权后不应再弹。反复弹时确认 helper app 已是 0.2.6 |
+| macOS 27.3 状态卡提示未授权 | 打开「系统与 App 保护覆盖」，添加 `SelectionAssistant` 并选「选取 App」，只勾选需要的 App；再到「输入监控」允许它，点「重启助手」。0.2.7 起不再自动弹授权框 |
+| macOS 27.3 长按 Control 没反应 | 在「系统与 App 保护覆盖 → 选取 App」里加入当前 App；再确认「输入监控」里已允许 `SelectionAssistant`，然后点「重启助手」。也可以改用服务菜单入口 |
+| macOS 27.2 及以前提示「需要辅助功能权限」 | 点「重新授权」，按系统弹窗打开系统设置并打开 SelectionAssistant 开关；仍失败时点「打开辅助功能设置」手动添加 app，或重启助手 |
+| 每次启动 DSH 都弹辅助功能提示（27.2 及以前） | 0.2.6 起每个新 cdhash 只自动请求一次（授权前）；授权后不应再弹。反复弹时确认 helper app 已是 0.2.6 |
 | macOS 状态卡提示无法构建助手 | 运行 `xcode-select --install`，装完点「重启助手」；或手动运行 `sh scripts/build-macos-helper.sh` 看编译错误 |
 | 状态卡为「错误」，助手 15 秒未就绪 | 设置 → 高级 → 查看日志；读数据目录下的 `helper.log` |
-| 长按没有反应 | 确认 DSH 正在运行、助手状态为「运行中」；Windows 管理员窗口需要同等权限；macOS 确认辅助功能已授权 |
+| 长按没有反应 | 确认 DSH 正在运行、助手状态为「运行中」；Windows 管理员窗口需要同等权限；macOS 27.3 确认当前 App 已加入「选取 App」并允许输入监控，27.2 及以前确认辅助功能已授权 |
 | 远程控制下长按 Ctrl 没有反应 | 0.2.4 起支持 ToDesk 等工具注入的键鼠输入；先确认助手运行且日志没有「未取到文本」；仍失败时在远程工具里关闭剪贴板同步，或查看 `helper.log` |
 | 工具栏出现但没取到词 | 该应用不支持复制快捷键（或剪贴板被占用）；换到浏览器/记事本验证 |
 | 窗口无法拖动，或按住拖动总是选中文字 | 检查 ToDesk、远程桌面、屏幕控制类工具；关闭窗口不算退出，要在托盘菜单退出并结束远程会话。主程序退出后 `ToDesk_Service` 仍可能驻留，需停服务或卸载后重试；和划词助手无关 |
@@ -192,7 +242,7 @@ node scripts/verify-host-macos.mjs      # 真实 HelperManager 启动 app + 预�
 
 本机开发前需要 esbuild CLI：执行 `npm install --no-save esbuild`，或用 `ESBUILD_BINARY` 指向已有二进制。
 
-macOS 需要辅助功能授权才能验证真实拖选取词；自动验证覆盖编译、窗口渲染、SSE、LaunchServices 启动与健康退出，真实取词与 ⌘C 需人工验收。
+macOS 自动验证覆盖编译、selftest（含零权限服务入口）、窗口渲染、SSE、LaunchServices 启动与健康退出。真实系统授权、长按 Control 取词与 ⌘C 仍需在已授权机器人工验收。
 
 本地卸载、重装和踩坑见 [references/install.md](references/install.md)。接口契约见 [references/contracts.md](references/contracts.md)，结果窗几何规则见 [references/result-window-geometry.md](references/result-window-geometry.md)，验证记录见 [references/verification.md](references/verification.md)，Cherry Studio 对照研究见 [references/cherry-studio-selection-assistant.md](references/cherry-studio-selection-assistant.md)。
 

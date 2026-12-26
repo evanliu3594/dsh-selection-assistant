@@ -608,3 +608,45 @@ Windows 仍待实机验收：pin 叠窗的真实鼠标交互、多屏混合 DPI�
 - 0.2.6 安装或更新后的首次启动：日志应出现 `已清除旧的辅助功能授权记录` 与 `已发起辅助功能授权请求`，系统弹窗出现；打开开关后状态卡应在数秒内变「运行中」，长按 Control 可触发。
 - 设置页「重新授权」按钮走真实 helper 命令的链路（verify-host 只验证了宿主路由与 stub，verify-macos-helper 没有发该命令）。
 - 本会话用 `plugin_manager` 变更安装等待审批超时，未把 0.2.6 热装进当前 profile；已授权机器的端到端验证待完成。
+
+
+## 19. macOS 27.3 权限拆分与零权限服务入口（2026-12-26）
+
+执行环境：macOS 27.3 (26C62)、arm64、Swift 6.4.4。`0.2.7` 改了 helper 源码并重建，因此当前 ad-hoc cdhash 改变，旧授权不再有效；状态为 `scope=none`。
+
+### 19.1 权限模型
+
+- Apple 的 macOS 27.3 发布说明（Privacy & Security）把原来的 Device Control and Data Access 拆为 System & App Protection Override 和 Accessibility，并新增按 App 选取、每次询问与透明度指示。来源：https://developer.apple.com/documentation/macos-release-notes/macos-27_3-release-notes.md ，https://developer.apple.com/news/?id=oqng0zjk ，https://support.apple.com/en-us/149699 。
+- 中文界面实测名称取自系统 `/System/Library/ExtensionKit/Extensions/SecurityPrivacyExtension.appex/Contents/Resources/Localizable.loctable` 的 `zh_CN`：`系统与 App 保护覆盖`、`无障碍`、`输入监控`、`选取 App`、`始终`、`先请求许可`、`覆盖系统保护`、`控制整台 Mac 和所有 App`。
+- 第三方 27.3 实测（仅作行为参考）：普通 App 调 `AXIsProcessTrustedWithOptions(prompt: true)` 不再弹框；按 App 授权把记录写到 kTCCServiceAccessibilityPerTarget，`AXIsProcessTrusted()` 只要任意 App 被允许就为真，必须用 `kAXTrustedCheckOptionTargetBundleIdentifier` 查具体目标；`AXUIElementCreateSystemWide` 在部分授权下返回 -25204，app 级 `AXUIElementCreateApplication(pid)` 可用或返回 -25211；`CGEventPost` 到 HID 被丢弃，`postToPid` 可向已授权 App 发送；监听键盘的事件 tap 还需要 Input Monitoring。来源：https://github.com/CapSoftware/Cap/pull/4424 ，https://github.com/TypeWhisper/typewhisper-mac/issues/2054 ，https://github.com/linearmouse/linearmouse/issues/1562 ，https://github.com/siracusa/EventTapSlowness 。
+
+### 19.2 本机无授权探针（PermProbe.app，2026-12-26）
+
+- `AXIsProcessTrusted=false`、listen=false、post=false、screen=false；`kAXTrustedCheckTargetAllApplications=false`；对 Edge 的 per-target 检查=false；app 级 `kAXFocusedUIElementAttribute` 返回 -25211。
+- `CGEvent.tapCreate` 的 listenOnly tap 对 mouse / keys / all 返回非 nil；defaultTap 全部返回 nil。listenOnly 创建成功不代表能收到事件；按第三方结果，监听键盘要 Input Monitoring。
+- 独立签名的 `PermProbe.app` 启动时没有出现任何授权弹窗。
+
+### 19.3 零权限 Services 探针与端到端
+
+- `ServiceProbe.app` 的 Info.plist 声明 NSServices；设置 servicesProvider 与 NSUpdateDynamicServices() 后，`NSPerformService("ServiceProbe Echo", pb)` 返回 true，helper 回调收到 `Hello 划词服务测试`，全程无 TCC 权限。
+- 0.2.7 的 helper bundle 用 `lsregister -dump` 确认已登记 service `用划词助手处理所选文字…`、`message=handleSelectionService`、0.2.7。
+- 用 `/tmp/dsh-service-e2e.mjs` 起真实 helper 与 mock 宿主，再用 `NSPerformService("用划词助手处理所选文字…", pb)` 传 13 个字；helper.log 出现 `触发 [service] app=划词助手 chars=13`，`SERVICE E2E PASS`。
+- selftest 的 step 0 改走 `controller.handleServicePasteboard`（独立 NSPasteboard），`selftest-result.json` 的 `serviceOk=true`，后续点击、pin、缩放、叠窗、SSE 断言保持。
+
+### 19.4 代码与大验证
+
+- `SelectionMonitor.swift`：新增 `Permissions.modernSnapshot()`、`allApplicationsTrusted()`、`targetTrusted(bundleId:)`；`sendCmdC(toPid:)` 和 `postKey(..., toPid:)`。
+- `AppController.swift`：27.3 的 `checkModernPermission` 上报 `permissions.scope` / `permissions.inputMonitoring`；`scope=some` 必须有输入监控才装 tap、触发前按目标 bundle 检查、先用 app 级 AX 选区再 `postToPid`；`scope=all` 保持旧路径。27.3 不自动 tccutil reset / prompt。新增 `SelectionServicesProvider`、`handleServicePasteboard`、`triggerServiceSelection`。
+- `build-macos-helper.sh`：Info.plist 加 `NSServices` + `handleSelectionService`，生成 `en.lproj` 与 `zh-Hans.lproj/ServicesMenu.strings`，app 版本 0.2.7。
+- `contract` / 宿主 / 设置页：`permissions.inputMonitoring`、`permissions.scope`，`helper/open-input-monitoring` 路由与状态卡新文案。
+- `node scripts/build.mjs`、`probe`、`verify-host`（新增权限字段和路由断言）、`verify-client-bundle`、`verify-lang`（122 项）PASS。
+- `sh scripts/build-macos-helper.sh` PASS（arm64 13.1，0.2.7，673904 字节）；`node scripts/verify-macos-helper.mjs --skip-build` PASS（selftest `ok=true`、`serviceOk=true`、normal mode 状态 `scope=none,inputMonitoring=false,accessibility=false`、预览 SSE）；`node scripts/verify-host-macos.mjs --skip-build` PASS（真实 HelperManager 收到相同权限状态，预览 SSE，SIGTERM 回收）。
+- `verify-helper-resolve.mjs` 是 Windows 专用，在 macOS 上会因候选解析不同失败，本机没有把它算作门禁。
+
+### 19.5 待人工验收
+
+- 在 macOS 27.3 系统设置给 `SelectionAssistant` 选「选取 App」（只勾一个浏览器或 TextEdit），再允许「输入监控」，确认状态卡变为「运行中 + 已允许“选取 App”」。
+- 在已选 App 内拖选后长按 Control：应走 app 级 AX 选区或 postToPid 的 ⌘C，日志有 `触发 [ctrl-longpress] ... chars=…`，没有 `未取到文本`。
+- 在未选 App 内长按 Control：应被跳过并记录“不在选取 App 列表”。
+- 服务菜单在真实右键菜单/快捷键里出现，选区文字能显示工具栏并完成 model 请求。
+- 全量「覆盖系统保护」路径的旧行为回归（代码保持旧路径，未实机测试）。

@@ -242,6 +242,7 @@ if (existsSync(selftestFile)) {
   try {
     const result = JSON.parse(readFileSync(selftestFile, 'utf8'))
     check(result.ok === true, `selftest ok is ${String(result.ok)}`)
+    check(result.serviceOk === true, `selftest serviceOk is ${String(result.serviceOk)}`)
     check(result.clicked === true, `selftest clicked is ${String(result.clicked)}`)
     check(result.pinToggled === true, `selftest pinToggled is ${String(result.pinToggled)}`)
     check(result.resizeOk === true, `selftest resizeOk is ${String(result.resizeOk)}`)

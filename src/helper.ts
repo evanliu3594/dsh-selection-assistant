@@ -28,6 +28,7 @@ import type {
   HelperConfig,
   HelperKind,
   HelperStatus,
+  PermissionScope,
   Settings,
 } from './contract.js'
 import type { PluginLogger } from './log.js'
@@ -70,9 +71,9 @@ function readVersion(): string {
   try {
     const raw: unknown = JSON.parse(readFileSync(join(PACKAGE_ROOT, 'package.json'), 'utf8'))
     const version = (raw as { version?: unknown }).version
-    return typeof version === 'string' ? version : '0.2.6'
+    return typeof version === 'string' ? version : '0.2.7'
   } catch {
-    return '0.2.6'
+    return '0.2.7'
   }
 }
 
@@ -106,6 +107,10 @@ export interface HelperManagerOptions {
 /** Accessibility permission as tracked from helper status frames. */
 export interface HelperPermissionState {
   accessibility: AccessibilityPermission
+  /** macOS 27.3+: Input Monitoring state reported with the status frame. */
+  inputMonitoring?: AccessibilityPermission
+  /** macOS 27.3+: scope of System & App Protection Override. */
+  scope?: PermissionScope
 }
 
 /** Native runtime this platform uses. */
@@ -213,11 +218,10 @@ function newestMtime(directory: string): number {
   return newest
 }
 
-/** Open the macOS Accessibility pane; the helper cannot grant TCC permission itself. */
-export async function openAccessibilitySettings(): Promise<void> {
-  if (process.platform !== 'darwin') throw new Error('只有 macOS 需要辅助功能权限。')
+/** Open one macOS Privacy & Security pane; the helper cannot grant the permission itself. */
+async function openPrivacyPane(anchor: string): Promise<void> {
   await new Promise<void>((resolveOpen, rejectOpen) => {
-    const child = spawn('open', ['x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'], {
+    const child = spawn('open', [`x-apple.systempreferences:com.apple.preference.security?${anchor}`], {
       stdio: 'ignore',
     })
     child.once('error', error => {
@@ -228,6 +232,18 @@ export async function openAccessibilitySettings(): Promise<void> {
       else rejectOpen(new Error(`打开系统设置失败（code=${String(code ?? 'null')}）。`))
     })
   })
+}
+
+/** Open the macOS Accessibility / System & App Protection Override pane. */
+export async function openAccessibilitySettings(): Promise<void> {
+  if (process.platform !== 'darwin') throw new Error('只有 macOS 需要辅助功能权限。')
+  await openPrivacyPane('Privacy_Accessibility')
+}
+
+/** Open the macOS Input Monitoring pane used by the 27.3 event-tap path. */
+export async function openInputMonitoringSettings(): Promise<void> {
+  if (process.platform !== 'darwin') throw new Error('只有 macOS 需要输入监控权限。')
+  await openPrivacyPane('Privacy_ListenEvent')
 }
 
 /** Helper process manager. */
@@ -274,7 +290,17 @@ export class HelperManager {
 
   /** Record the Accessibility permission from a helper status frame. */
   setAccessibility(granted: boolean): void {
-    this.permissionsState = { accessibility: granted ? 'granted' : 'denied' }
+    this.permissionsState = { ...this.permissionsState, accessibility: granted ? 'granted' : 'denied' }
+  }
+
+  /** Record the macOS 27.3+ Input Monitoring permission from a status frame. */
+  setInputMonitoring(granted: boolean): void {
+    this.permissionsState = { ...this.permissionsState, inputMonitoring: granted ? 'granted' : 'denied' }
+  }
+
+  /** Record the macOS 27.3+ System & App Protection Override scope. */
+  setPermissionScope(scope: PermissionScope): void {
+    this.permissionsState = { ...this.permissionsState, scope }
   }
 
   /** Absolute path of the native helper entry point, kept for diagnostics. */

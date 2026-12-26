@@ -147,7 +147,7 @@ interface ActionSettings {
       "helperKind": "powershell | swift | none",
       "supported": true,
       "reason": "",
-      "permissions": { "accessibility": "granted | denied | unknown" }
+      "permissions": { "accessibility": "granted | denied | unknown", "inputMonitoring": "granted | denied | unknown", "scope": "none | some | all" }
     },
     "defaults": { "provider": "deepseek-account", "model": "deepseek-flash", "reasoningEffort": "" },
     "paths": { "dataDir": "C:\\Users\\Evan\\.dsh\\selection-assistant", "log": "C:\\...\\helper.log" },
@@ -156,7 +156,7 @@ interface ActionSettings {
 }
 ```
 
-`permissions.accessibility` 只在 macOS 有意义；Windows 恒为 `unknown`。权限状态由 helper 的 `/v1/status` 上报，宿主保存在内存里。`helper.runtime` 只在 Windows 有值，由宿主按实际启动的解释器文件名生成（`PowerShell 7` 或 `Windows PowerShell 5.1`）。
+`permissions.accessibility` 只在 macOS 有意义；Windows 恒为 `unknown`。权限状态由 helper 的 `/v1/status` 上报，宿主保存在内存里。macOS 27.3 及以后另外上报可选的 `permissions.inputMonitoring`（`CGPreflightListenEventAccess`）与 `permissions.scope`（`none | some | all`，由 `kAXTrustedCheckTargetAllApplications` 加 `AXIsProcessTrusted()` 得到）。`scope` 缺失表示旧授权模型（27.2 及以前或旧 helper）。`helper.runtime` 只在 Windows 有值，由宿主按实际启动的解释器文件名生成（`PowerShell 7` 或 `Windows PowerShell 5.1`）。
 
 ### POST `/selection-assistant/settings`
 
@@ -195,13 +195,19 @@ interface ActionSettings {
 
 ### POST `/selection-assistant/helper/open-permissions`
 
-仅 macOS。打开「系统设置 → 隐私与安全性 → 辅助功能」。
+仅 macOS。打开「系统设置 → 隐私与安全性 → 辅助功能」。macOS 27.3 起同一锚点打开「系统与 App 保护覆盖」。下面另有一条打开输入监控的入口。
 
 响应：`{ "ok": true }`；失败：`{ "ok": false, "error": { "code": "open-permissions-failed", "message": "..." } }`。
 
+### POST `/selection-assistant/helper/open-input-monitoring`
+
+仅 macOS 27.3 的「选取 App」路径。打开 系统设置 → 隐私与安全性 → 输入监控（`Privacy_ListenEvent`）。
+
+响应：`{ "ok": true }`；失败：`{ "ok": false, "error": { "code": "open-input-monitoring-failed", "message": "..." } }`。
+
 ### POST `/selection-assistant/helper/request-accessibility`
 
-仅 macOS。写 `command.json` 让 helper 清掉旧的辅助功能授权记录（`tccutil reset Accessibility <bundleId>`），再调用带 prompt 的 `AXIsProcessTrustedWithOptions`。
+仅 macOS，适用于 27.2 及以前。写 `command.json` 让 helper 清掉旧的辅助功能授权记录（`tccutil reset Accessibility <bundleId>`），再调用带 prompt 的 `AXIsProcessTrustedWithOptions`。macOS 27.3 起普通 App 不能弹该授权框：helper 收到命令只记日志并返回，宿主不报错。
 
 响应：`{ "ok": true }`；失败：`{ "ok": false, "error": { "code": "request-accessibility-failed", "message": "..." } }`（例如助手进程未在运行）。
 
@@ -249,7 +255,13 @@ data: {"reason":"stop"}
 { "state": "ready", "message": "", "permissions": { "accessibility": true } }
 ```
 
-宿主据此更新状态机与 `platform.permissions.accessibility`。macOS helper 在辅助功能未授权时上报 `error` + `accessibility: false`，进程保持运行并每 1.5 秒复查；授权后安装事件 tap 并重新上报 `ready` + `accessibility: true`。Windows helper 可以省略 `permissions`。
+macOS 27.3 及以后的状态帧另带 `inputMonitoring`（boolean）与 `scope`（`none | some | all`），例如 `{ "state": "error", "message": "…", "permissions": { "accessibility": false, "inputMonitoring": false, "scope": "none" } }`。
+
+宿主据此更新状态机与 `platform.permissions.accessibility`；有 `inputMonitoring` / `scope` 时也保存到 `platform.permissions`。
+
+- macOS 27.2 及以前：辅助功能未授权时上报 `error` + `accessibility: false`，进程保持运行并每 1.5 秒复查；授权后安装事件 tap 并重新上报 `ready` + `accessibility: true`。
+- macOS 27.3 及以后：`scope=none` 表示未加入「系统与 App 保护覆盖」；`scope=some` 表示「选取 App」列表有 App，`scope=all` 表示「覆盖系统保护」。`scope=some` 要求同时 `inputMonitoring=true` 才安装事件 tap；`scope=all` 沿用旧路径。只有 tap 安装成功并报告 `ready`。
+- Windows helper 可以省略 `permissions`。
 
 ### POST `/v1/log`（helper → 宿主）
 
@@ -286,10 +298,10 @@ macOS helper 还接受只在开发/验证时使用的命令行参数（直跑内
 
 ```
 --selftest --config <helper-config.json> --screenshot-dir <dir>   # 不装 tap、不连宿主，渲染窗口并写 selftest-result.json
---no-permission-prompt                                            # 关闭新 cdhash 的自动授权请求（验证用）；仍上报 error 并持续复查
+--no-permission-prompt                                            # 关闭 27.2 及以前新 cdhash 的自动授权请求（验证用）；仍上报 error 并持续复查
 ```
 
-通过 `open` 启动时改成 UserDefaults 键：`SuppressPermissionPrompt` 等价 `--no-permission-prompt`，`ScreenshotDir` 等价 `--screenshot-dir`。正常启动时，新的 cdhash 首次遇到未授权会自动 `tccutil reset ...` 并请求一次授权；同一 cdhash 只请求一次。`--no-permission-prompt` / `SuppressPermissionPrompt` 关闭这次自动请求；设置页的「重新授权」始终可以发起。
+通过 `open` 启动时改成 UserDefaults 键：`SuppressPermissionPrompt` 等价 `--no-permission-prompt`，`ScreenshotDir` 等价 `--screenshot-dir`。27.2 及以前，正常启动时新的 cdhash 首次遇到未授权会自动 `tccutil reset ...` 并请求一次授权；同一 cdhash 只请求一次。macOS 27.3 起不自动 reset 或弹框，用户到「系统与 App 保护覆盖」里手动添加 App。`--no-permission-prompt` / `SuppressPermissionPrompt` 对 27.3 无作用。
 
 `helper-config.json`：
 
@@ -317,7 +329,7 @@ macOS helper 还接受只在开发/验证时使用的命令行参数（直跑内
 ```json
 { "id": "uuid", "type": "preview", "text": "预览用文字" }
 ```
-另一个命令：`{ "id": "uuid", "type": "request-accessibility" }`。设置页「重新授权」写入该命令后，helper 执行 `tccutil reset Accessibility com.evanliu3594.dsh-selection-assistant.helper` 并请求系统授权。
+另一个命令：`{ "id": "uuid", "type": "request-accessibility" }`。设置页「重新授权」写入该命令后（27.2 及以前），helper 执行 `tccutil reset Accessibility com.evanliu3594.dsh-selection-assistant.helper` 并请求系统授权。macOS 27.3 起该命令只记日志并返回，设置页也没有「重新授权」按钮。
 
 helper 状态文件 `helper-state.json`（helper 写）：
 
@@ -331,7 +343,7 @@ helper 状态文件 `helper-state.json`（helper 写）：
 
 - `resultX`/`resultY`：结果窗 frame 原点（屏幕坐标）。只在用户手动拖动结束后写入；0.2.1 起用于固化位置。
 - `resultWidth`/`resultHeight`：内容区尺寸（窗口宽高减 24）。用户手动缩放结束后写入；`rememberSize` 控制是否沿用。
-- `accessibilityPromptedCdhash`：helper 上次自动发起辅助功能授权请求时自己的 ad-hoc cdhash（0.2.6）。同一 cdhash 再启动不会重复弹窗。
+- `accessibilityPromptedCdhash`：helper 上次自动发起辅助功能授权请求时自己的 ad-hoc cdhash（0.2.6，仅 27.2 及以前）。同一 cdhash 再启动不会重复弹窗；27.3 不使用。
 - 两者都由 helper 自己读写，宿主不解析位置字段。`
 
 ## 6. 触发语义（选中文字后长按触发键出现划词助手）
@@ -344,14 +356,18 @@ helper 状态文件 `helper-state.json`（helper 写）：
 - 触发后依次：记录前台应用（用于应用过滤）→ 保存剪贴板 → 模拟复制快捷键 → 等待 `captureDelayMs` → 读剪贴板文本（最多重试 4 次，每次 50ms）→ 还原剪贴板 → 文本为空则静默退出 → 在鼠标释放点附近显示工具栏。
   - Windows 复制快捷键为 Ctrl+C。
   - macOS 复制快捷键为 ⌘C；若 Control 仍被物理按住，helper 先发送 Control keyUp，复制后再恢复。
+  - macOS 27.3 的 `scope=some`：当前 App 不在「选取 App」列表中则忽略触发。先用 `AXUIElementCreateApplication(pid)` 读 `kAXFocusedUIElementAttribute` → `kAXSelectedTextAttribute`；读不到时再用 `CGEvent.postToPid` 发送 ⌘C，经过剪贴板读取后还原。`scope=all` 保持上一条旧路径。
+- macOS 服务菜单（零权限）：系统调用 `handleSelectionService(_:userData:error:)`，helper 从 pasteboard 读取 `public.utf8-plain-text`，记录 `触发 [service] app=… chars=…`，在鼠标处显示工具栏。不安装事件 tap，不需要 TCC 权限。服务项定义在 Info.plist 的 `NSServices`；默认标题「用划词助手处理所选文字…」，英文 `ServicesMenu.strings` 为「Process Selection with Selection Assistant…」。
 - 应用过滤命中（黑名单命中或白名单未命中）→ 完全不触发。
   - Windows 按进程名匹配（如 `chrome.exe`）。
   - macOS 按应用名、Bundle ID 或可执行文件名匹配（三者任一，大小写不敏感）。
 - 工具栏/结果窗自身为前台时不得触发。
-- 取词只走剪贴板，不读 UI Automation，不截屏。
-- macOS 需要「辅助功能」授权才能安装全局事件 tap 与发送 ⌘C。授权缺失时 helper 保持运行，设置页显示权限状态、「重新授权」和「打开辅助功能设置」按钮。
-- macOS 的辅助功能授权按「负责进程」判定。宿主必须用 LaunchServices（`open`）启动 `SelectionAssistant.app`，授权才属于助手自己；宿主直接 spawn app 内层二进制会把授权算到 DSH 头上。
-- macOS 的辅助功能授权按 ad-hoc 签名的 cdhash 判定。helper 发现当前 cdhash 与 `accessibilityPromptedCdhash` 不同且未授权时，调用 `tccutil reset Accessibility com.evanliu3594.dsh-selection-assistant.helper`，再调用 `AXIsProcessTrustedWithOptions(prompt: true)` 请求一次授权。旧授权记录在系统设置中仍显示已勾选，实际 `AXIsProcessTrusted` 为 false；需要先 reset 才能重新授权。
+- 取词使用剪贴板；macOS 复制失败时回退读取 AX 选区；服务菜单入口由系统直接传入文字。不截屏。
+- macOS 27.2 及以前需要「辅助功能」授权才能安装全局事件 tap 与发送 ⌘C。授权缺失时 helper 保持运行，设置页显示权限状态、「重新授权」和「打开辅助功能设置」按钮。
+- macOS 27.3 起：`scope=all`（覆盖系统保护）保持旧路径；`scope=some`（选取 App）需同时获得输入监控（`CGPreflightListenEventAccess()`）才安装事件 tap，并只对 `kAXTrustedCheckOptionTargetBundleIdentifier` 允许的 App 触发；`scope=none` 不安装 tap。状态卡按 scope / 输入监控显示对应文案与入口。
+- macOS 授权按「负责进程」判定。宿主必须用 LaunchServices（`open`）启动 `SelectionAssistant.app`，授权才属于助手自己；宿主直接 spawn app 内层二进制会把授权算到 DSH 头上。
+- 27.2 及以前，辅助功能授权按 ad-hoc 签名的 cdhash 判定。helper 发现当前 cdhash 与 `accessibilityPromptedCdhash` 不同且未授权时，调用 `tccutil reset Accessibility com.evanliu3594.dsh-selection-assistant.helper`，再调用 `AXIsProcessTrustedWithOptions(prompt: true)` 请求一次授权。旧授权记录在系统设置中仍显示已勾选，实际 `AXIsProcessTrusted` 为 false；需要先 reset 才能重新授权。
+- 27.3 起，普通 App 不能再弹授权框，授权由用户在「系统与 App 保护覆盖」中手动添加 App。helper 不自动 reset；只有用户选择的实参（`scope`）才能决定可触发的 App。授权按 cdhash 失效这一点不变：重新编译后要在面板中移除旧项并重新添加。
 
 ## 7. UI 规格
 
