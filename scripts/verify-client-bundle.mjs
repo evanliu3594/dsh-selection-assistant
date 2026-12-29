@@ -58,6 +58,7 @@ check(/flex:\s*1\s+1\s+auto/.test(rowTextRule?.[1] ?? ''), '`.sa-row-text` must 
 check(rowHintRule !== null, 'bundle has no `.sa-row-hint` CSS rule')
 check(/overflow-wrap:\s*anywhere/.test(rowHintRule?.[1] ?? ''), '`.sa-row-hint` must declare overflow-wrap:anywhere so a long pwsh path wraps')
 check(/word-break:\s*break-word/.test(rowHintRule?.[1] ?? ''), '`.sa-row-hint` must declare word-break:break-word so a long pwsh path breaks inside the column')
+check(code.includes('.sa-embedded-status{'), 'bundle has no `.sa-embedded-status` CSS rule')
 
 // (3) registration shape
 const registration = /window\.__ModuleLoader__\.load\(\{([\s\S]*?)factory:/.exec(code)
@@ -146,6 +147,13 @@ check(modernBundle !== undefined, '0.4.0 registered no plugins.bundle.config')
 check(modernBundle?.key === 'dsh-selection-assistant', `plugins.bundle.config key is ${JSON.stringify(modernBundle?.key)}, expected "dsh-selection-assistant"`)
 check(modernBundle?.locale === 'selection-assistant', `plugins.bundle.config locale is ${JSON.stringify(modernBundle?.locale)}, expected "selection-assistant"`)
 check(typeof modernBundle?.component === 'function', 'plugins.bundle.config registration has no component')
+let summaryView
+    try {
+      summaryView = modernBundle?.component({ view: 'summary' })
+    } catch (error) {
+      summaryView = error
+    }
+    check(summaryView === null, 'plugins.bundle.config must render nothing for the summary view')
 const modernSection = modern.registrations.find((spec) => spec.name === 'settings.section')
 check(modernSection !== undefined, '0.4.0 registered no settings.section')
 check(modernSection?.id === 'selection-assistant', `0.4.0 settings.section id is ${JSON.stringify(modernSection?.id)}, expected "selection-assistant"`)

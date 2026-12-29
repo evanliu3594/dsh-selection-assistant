@@ -14,6 +14,7 @@ export const STYLES = `
 .sa-page-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
 .sa-page-title{margin:0;font-size:16px;line-height:22px;font-weight:600}
 .sa-page-sub{margin:2px 0 0;font-size:12px;line-height:18px;color:var(--dsw-alias-label-secondary)}
+.sa-embedded-status{display:flex;justify-content:flex-end}
 .sa-spacer{flex:1}
 
 /* cards */

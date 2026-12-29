@@ -7,6 +7,7 @@
  * patch, so the next edit or the Retry action resubmits the same fields.
  */
 import { useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import {
   PREVIEW_TEXT,
@@ -39,6 +40,25 @@ const LOG_LINES = 200
 export interface SettingsPageProps {
   t: Translate
   api: Api
+  /** True when rendered inside the Plugins page Settings tab, which already shows the title. */
+  embedded?: boolean
+}
+
+/** Props the Plugins page configuration slot hands the wrapper. */
+export interface PluginSettingsPageProps {
+  view: 'summary' | 'page'
+  t: Translate
+  api: Api
+}
+
+/**
+ * Render the settings page inside the Plugins page Settings tab.
+ * @param props - slot view, translator, and route client.
+ * @returns the embedded page for the page view, otherwise null.
+ */
+export function PluginSettingsPage({ view, t, api }: PluginSettingsPageProps) {
+  if (view !== 'page') return null
+  return <SettingsPage t={t} api={api} embedded />
 }
 
 /** Model catalogue as the page holds it. */
@@ -56,7 +76,7 @@ type LoadPhase = 'loading' | 'ready' | 'error'
  * @param props - translator and route client from the inject face.
  * @returns the page element tree.
  */
-export function SettingsPage({ t, api }: SettingsPageProps) {
+export function SettingsPage({ t, api, embedded = false }: SettingsPageProps) {
   const [loadPhase, setLoadPhase] = useState<LoadPhase>('loading')
   const [loadError, setLoadError] = useState('')
   const [state, setState] = useState<StateDto | null>(null)
@@ -207,6 +227,21 @@ export function SettingsPage({ t, api }: SettingsPageProps) {
 
   const isMac = state !== null && state.platform.os === 'darwin'
   const pageSubtitle = t(isMac ? 'page.subtitleMac' : 'page.subtitle')
+  const renderHeader = (): ReactNode => {
+    const status = <SaveStatus t={t} phase={savePhase} error={saveError} onRetry={retrySave} />
+    if (embedded) {
+      return savePhase === 'idle' ? null : <div className="sa-embedded-status">{status}</div>
+    }
+    return (
+      <header className="sa-page-head">
+        <div>
+          <h2 className="sa-page-title">{t('page.title')}</h2>
+          <p className="sa-page-sub">{pageSubtitle}</p>
+        </div>
+        {status}
+      </header>
+    )
+  }
 
   // macOS grants Accessibility outside the page. While the helper is in the
   // denied/error state, poll the host so the card turns green after the user
@@ -230,12 +265,7 @@ export function SettingsPage({ t, api }: SettingsPageProps) {
   if (loadPhase === 'error') {
     return (
       <div className="sa-root">
-        <header className="sa-page-head">
-          <div>
-            <h2 className="sa-page-title">{t('page.title')}</h2>
-            <p className="sa-page-sub">{pageSubtitle}</p>
-          </div>
-        </header>
+        {renderHeader()}
         <div className="sa-error-banner" role="alert">
           <span>{t('page.loadFailed', { message: loadError })}</span>
           <Button size="sm" variant="outline" onClick={() => { void load() }}>{t('page.retry')}</Button>
@@ -247,12 +277,7 @@ export function SettingsPage({ t, api }: SettingsPageProps) {
   if (loadPhase === 'loading' || state === null || settings === null) {
     return (
       <div className="sa-root">
-        <header className="sa-page-head">
-          <div>
-            <h2 className="sa-page-title">{t('page.title')}</h2>
-            <p className="sa-page-sub">{pageSubtitle}</p>
-          </div>
-        </header>
+        {renderHeader()}
         <p className="sa-loading">{t('page.loading')}</p>
       </div>
     )
@@ -264,13 +289,7 @@ export function SettingsPage({ t, api }: SettingsPageProps) {
 
   return (
     <div className="sa-root">
-      <header className="sa-page-head">
-        <div>
-          <h2 className="sa-page-title">{t('page.title')}</h2>
-          <p className="sa-page-sub">{pageSubtitle}</p>
-        </div>
-        <SaveStatus t={t} phase={savePhase} error={saveError} onRetry={retrySave} />
-      </header>
+      {renderHeader()}
       <StatusCard
         t={t}
         settings={settings}

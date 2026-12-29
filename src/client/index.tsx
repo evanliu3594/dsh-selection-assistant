@@ -14,7 +14,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { api } from './api.ts'
 import { en, zh } from './locales.ts'
-import { SettingsPage } from './SettingsPage.tsx'
+import { PluginSettingsPage, SettingsPage } from './SettingsPage.tsx'
 import { STYLES } from './styles.ts'
 
 /** Services required before this half can register anything. */
@@ -105,6 +105,6 @@ export function apply(ctx: Context): void {
       locale: NS,
       inject: () => ({ t, api }),
     },
-    SettingsPage,
+    PluginSettingsPage,
   ))
 }
