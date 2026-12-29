@@ -7,7 +7,7 @@
 - **宿主半体**（`src/*.ts`，运行在 DSH Host 的 Node 子进程）：管设置、模型调用、helper 进程生命周期。
 - **助手进程（Windows）**（`helper/SelectionAssistant.ps1` + `helper/lib/**`，PowerShell 7，未安装时用 Windows PowerShell 5.1；WPF）：全局钩子、选词、工具栏、结果窗。
 - **助手进程（macOS）**（`helper/macos/Sources/**`，Swift + AppKit，`swiftc` 编译）：全局事件 tap、选词、工具栏、结果窗。
-- **设置页**（`src/client/**`，浏览器半体）：DSH 设置里的「划词助手」页面。
+- **设置页**（`src/client/**`，浏览器半体）：DSH 设置里的「划词助手」页面；DSH 0.4.0 及以上同时在插件页（Plugins）→ 划词助手 → 设置标签页显示同一设置页。
 
 平台差异只在两处：助手启动命令与取词快捷键（Windows 用 Ctrl+C，macOS 用 ⌘C）。设置 JSON、回环 HTTP、SSE 与 UI 规格两端一致。
 
@@ -15,7 +15,7 @@
 
 ```
 任意应用 --选中文字--> 助手进程（钩子/剪贴板）--HTTP/SSE--> 宿主（ctx.llm，DeepSeek）--SSE--> 助手进程（结果窗）
-DSH 设置页 --同源 fetch /selection-assistant/*--> 宿主（设置 JSON + 启动/重启 helper）
+划词助手设置页 --同源 fetch /selection-assistant/*--> 宿主（设置 JSON + 启动/重启 helper）
 ```
 
 ## 1. 路径与端口

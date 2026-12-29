@@ -9,7 +9,7 @@
 node scripts/build.mjs                  # esbuild CLI；改完 src/ 必须重跑
 node scripts/probe.mjs                  # 宿主产物：裸导入、冷上下文 apply、settings.json 生成
 node scripts/verify-host.mjs            # 宿主：设置夹紧/落盘、全部路由（含权限路由）、回环 SSE、鉴权、错误帧
-node scripts/verify-client-bundle.mjs   # 浏览器：注册 id、模块表、settings.section、locale、行内提示换行守卫
+node scripts/verify-client-bundle.mjs   # 浏览器：注册 id、模块表、设置入口槽位、locale、行内提示换行守卫
 
 # Windows
 node scripts/verify-helper-resolve.mjs  # 助手解析：pwsh 优先、powershell.exe 兜底、双运行时探测、helper-config 字段

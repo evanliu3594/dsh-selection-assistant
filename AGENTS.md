@@ -6,7 +6,7 @@
 
 | 目录 / 文件 | 职责 | 明细 |
 |---|---|---|
-| `src/`、`src/client/` | 宿主半体与浏览器半体 | `references/contracts.md` |
+| `src/`、`src/client/` | 宿主半体与浏览器半体（0.4.0+ 插件页设置与系统设置） | `references/contracts.md` |
 | `helper/`、`helper/macos/` | Windows 与 macOS 助手进程 | `helper/README.md`、`helper/macos/README.md` |
 | `scripts/`、`lib/` | 构建与验证脚本、生成产物 | `references/development.md` |
 | `references/` | 接口契约、开发规范、验证记录与安装配方 | `contracts.md` 是接口唯一出处 |
@@ -62,7 +62,7 @@
 
 ## 6. 当前状态
 
-最新发布 0.2.5：修复 macOS 每次 DSH 启动重复弹辅助功能权限提示。当前桌面 profile 安装与验证记录见 `references/verification.md` 与 `handoff/`。浏览器半体保留系统设置入口并在 DSH 0.4.0+ 追加插件页设置入口的改造已确认设计，实施见 `docs/superpowers/plans/2026-12-29-plugin-settings-tab.md`。
+最新发布 0.2.5：修复 macOS 每次 DSH 启动重复弹辅助功能权限提示。当前桌面 profile 安装与验证记录见 `references/verification.md` 与 `handoff/`。浏览器半体已保留系统设置入口，并在 DSH 0.4.0+ 追加插件页设置入口；Node 验证门已通过，DSH 0.4.0-rc.1 实机视觉验收待用户重装本地 bundle 后确认（当前 profile 安装的是 0.2.5）。
 
 ## 7. 参考
 

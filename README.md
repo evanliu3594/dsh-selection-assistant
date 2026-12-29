@@ -16,7 +16,7 @@ deepseek-harness 的划词工具插件：在任意软件里选中文字，默认
 - 翻译动作按「目标语言 / 备选语言」自动分流：本地先判断选中文字的语言，非目标语言译成目标语言，已经是目标语言则译成备选语言；两者相同时，目标语言原文直接报错「目标语言与源语言重叠」，不调用模型。判断不了的语言交给模型处理。
 - 结果窗流式显示 DeepSeek 输出，可复制、重新生成、调整大小、钉在最前；跟随工具栏、置顶、失焦可自动关闭。
 - 模型默认跟随 DSH 的默认模型（桌面版即 DeepSeek 账号模型），也可在设置里单独指定服务与模型。
-- 设置页在 DSH 设置 → 划词助手，两个平台共用。
+- 设置页在 DSH 设置 → 划词助手，两个平台共用；DSH 0.4.0 及以上还在 插件（Plugins）→ 划词助手 → 设置标签页显示同一设置页。
 
 ## 依赖
 
@@ -44,7 +44,7 @@ dsh plugin --profile desktop add https://github.com/evanliu3594/dsh-selection-as
 
 本地开发时也可以先克隆仓库，再把克隆目录交给 `install_bundle` 或 `dsh plugin add`，用 `link:` 安装便于改代码。本地卸载、重装与踩坑见 [references/install.md](references/install.md)。
 
-插件管理器通常热应用安装和卸载，返回 `application: applied` 即生效。设置页没有「划词助手」入口时，完整重启 DeepSeek Harness；只刷新页面不够。首次加载时插件会：
+插件管理器通常热应用安装和卸载，返回 `application: applied` 即生效。设置页没有「划词助手」入口时，完整重启 DeepSeek Harness；只刷新页面不够。DSH 0.4.0 及以上也可在 插件（Plugins）→ 划词助手 → 设置标签页确认入口。首次加载时插件会：
 
 1. 在 `%USERPROFILE%\.dsh\selection-assistant\`（Windows）或 `~/.dsh/selection-assistant/`（macOS）创建设置与日志；
 2. 在 `127.0.0.1` 随机端口启动助手通信服务；
@@ -119,7 +119,7 @@ macOS:   ~/.dsh/selection-assistant/
 
 - 宿主半体（`src/`，构建到 `lib/index.js`）：设置持久化、模型调用、助手进程生命周期、两个 HTTP 面。按 `process.platform` 选择 PowerShell 或 Swift 助手。
 - 助手进程（`helper/`）：唯一碰操作系统的一层。Windows 优先用 PowerShell 7；未安装时回退 Windows 自带的 PowerShell 5.1，两者共用同一套 WPF 界面。macOS 用 Swift + AppKit，源码在 `helper/macos/Sources/`，由 `swiftc` 编译成 `SelectionAssistant.app`，宿主用 LaunchServices 启动它，保证辅助功能授权算在助手自己头上。
-- 设置页（`src/client/`，构建到 `lib/client.js`）：注册在 DSH 设置里的 React 页面，两平台共用。
+- 设置页（`src/client/`，构建到 `lib/client.js`）：所有版本注册在 DSH 设置里的 React 页面；DSH 0.4.0 及以上额外注册插件页「设置」标签页，两处显示同一页面，两平台共用。
 
 为什么不把悬浮窗做成 DSH 自己的窗口：DSH 插件宿主运行在独立 Node 子进程里，拿不到 Electron 的 `BrowserWindow`；跨应用置顶窗口只能由独立原生进程提供。
 
@@ -150,7 +150,7 @@ macOS:   ~/.dsh/selection-assistant/
 
 | 现象 | 处理 |
 |---|---|
-| 设置里没有「划词助手」入口 | 完整重启 DSH；设置页由启动时装配的浏览器产物提供，刷新页面不够 |
+| 设置里没有「划词助手」入口 | 完整重启 DSH；设置页由启动时装配的浏览器产物提供，刷新页面不够。DSH 0.4.0 及以上可同时检查 插件（Plugins）→ 划词助手 → 设置标签页 |
 | Windows 状态卡提示找不到 PowerShell | 设置 → 高级 → 助手路径，填 `(Get-Command pwsh).Source` 的输出；没有 PowerShell 7 时填 `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe` |
 | macOS 状态卡提示「需要辅助功能权限」 | 点「打开辅助功能设置」，勾选 SelectionAssistant（可能显示“划词助手”）；权限已勾选仍失败时删除旧条目并重新添加；不行就重启助手 |
 | 每次启动 DSH 都弹辅助功能提示 | 0.2.5 起启动只静默检查；确认 helper app 已是 0.2.5，必要时重启助手。旧版 helper 会在每次启动时请求权限 |
@@ -169,7 +169,7 @@ macOS:   ~/.dsh/selection-assistant/
 node scripts/build.mjs                  # 构建宿主 + 浏览器半体
 node scripts/probe.mjs                  # 宿主产物：裸导入 + 冷上下文 apply
 node scripts/verify-host.mjs            # 宿主：设置、路由、回环 SSE、鉴权
-node scripts/verify-client-bundle.mjs   # 浏览器产物：注册 id / 模块表 / settings.section
+node scripts/verify-client-bundle.mjs   # 浏览器产物：注册 id / 模块表 / 设置入口槽位
 
 # Windows
 node scripts/verify-helper-resolve.mjs  # 助手：pwsh / powershell 解析 + helper-config

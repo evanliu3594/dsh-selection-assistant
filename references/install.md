@@ -165,7 +165,7 @@ tail -20 ~/.dsh/selection-assistant/helper.log
 - `platform.permissions.accessibility: "granted"`（macOS）
 - `language.target` 和 `language.fallback` 为语言代码
 
-macOS 首次安装后，在 设置 → 划词助手 的状态卡点「打开辅助功能设置」，再到 系统设置 → 隐私与安全性 → 辅助功能 勾选 `SelectionAssistant`，可能显示为「划词助手」。启动时不自动弹系统授权框。授权归属是 app bundle 本身，给 DeepSeek Harness 授权不会让助手获得权限。
+macOS 首次安装后，在设置页（所有版本：DSH 设置 → 划词助手；DSH 0.4.0 及以上也可从 插件（Plugins）→ 划词助手 → 设置 进入）的状态卡点「打开辅助功能设置」，再到 系统设置 → 隐私与安全性 → 辅助功能 勾选 `SelectionAssistant`，可能显示为「划词助手」。启动时不自动弹系统授权框。授权归属是 app bundle 本身，给 DeepSeek Harness 授权不会让助手获得权限。
 
 ## 六、踩坑记录
 
@@ -176,7 +176,7 @@ macOS 首次安装后，在 设置 → 划词助手 的状态卡点「打开辅�
 5. **改 `src/` 后要重建 `lib/`**。宿主加载 `lib/index.js`；只改源码不重建，运行的仍是旧产物。
 6. **改 `src/` 后还要重载宿主插件**。插件管理器安装/卸载会热应用；手动替换 `lib/` 通常需要完整重启 DSH。
 7. **配置目录不要删**。`~/.dsh/selection-assistant/` 存用户设置、日志和几何状态。卸载/重装不应删除它；只有明确要恢复出厂设置时才备份后删除。
-8. **重装通常不需要重启 DSH**。插件管理器返回 `application: applied` 后路由和助手会立即变化；设置页如果没有入口，再完整重启 DSH 或刷新页面。
+8. **重装通常不需要重启 DSH**。插件管理器返回 `application: applied` 后路由和助手会立即变化；设置页如果没有入口，再完整重启 DSH 或刷新页面（DSH 0.4.0+ 可从 插件页 → 划词助手 → 设置 确认入口）。
 9. **卸载时助手会被停止**。这是正常行为；重装后宿主会重新写 `helper-config.json` 并用新端口启动助手。
 10. **macOS 重装不要重建 app**。重建会改变 ad-hoc 签名，辅助功能授权可能失效。仅卸载/重装插件不会重建 app，授权保持。
 11. **macOS app 必须用 LaunchServices 启动**。宿主用 `open -a SelectionAssistant.app` 启动；直接 spawn 内层二进制会把授权算到 DSH 头上。
