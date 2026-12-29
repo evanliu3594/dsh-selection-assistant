@@ -643,14 +643,9 @@ macOS 0.2.5 权限提示修复（2026-11-15，macOS 27.2 arm64、Swift 6.4.2）�
 macOS 0.2.3 兼容验证（2026-11-10，macOS 27.2 arm64、Swift 6.4.2、Node 26.13.0）：
 
 - 拉取 `main` 到 `90782ed`，`package.json` 版本 0.2.3；0.2.2/0.2.3 没有改 macOS 助手源码。
-- 通用门 PASS：`build`、`probe`、`verify-host`、`verify-client-bundle`、`verify-lang`（122 项）。
-- 已授权机器上用 `--skip-build` 跑 macOS 验证：`verify-macos-helper` PASS（ready、accessibility true、selftest 全 true、sessionCount=2）；`verify-host-macos` PASS（status running、预览 SSE、SIGTERM 回收）。
-- 当前 macOS 设置 `简体中文/English` 在内存中迁移为 `zh/en`；首次保存后落盘为语言代码。
-- 合成真实取词测试：正式助手日志 `触发 [ctrl-longpress] app=SelectionTriggerTest chars=59`，事件 tap 与 ⌘C 取词均正常。
-- 2026-11-10 19:01 重启后宿主加载 0.2.3；19:01 与 19:07 在 DeepSeek Harness 窗口真实触发 134/136 字符，translate SSE 完成。
-- 2026-11-10 19:18 通过插件管理器完成热卸载/热重装（`application: applied`）；profile 依赖恢复 `link:`，状态路由 200，助手 running，权限 granted；用户设置与 TCC 授权保留；全程未重启 DSH、未重建 app。
-- 2026-11-11 已对齐 macOS app 版本：`CFBundleShortVersionString=0.2.3`，二进制为 `x86_64 + arm64` universal，codesign 校验通过。重建改变 ad-hoc 签名，辅助功能授权需要重新添加。
+## 19. 0.2.6 DSH 0.4.0 插件页设置入口验证（2026-12-29）
 
-待人工验收：macOS 真实应用（浏览器/TextEdit）拖选与长按 Control、两端 pin 叠窗与几何恢复、深色主题、多屏/混合 DPI、真实 DeepSeek 端到端。
-
-注意：macOS 辅助功能授权无法由 agent 代授予。重新编译 app 会改变 ad-hoc 签名，授权可能需要重新勾选。宿主 `src/` 改动后，用 `plugin_manager` 移除并重新安装 bundle 可即时生效（本次实测 `application: applied`）；直接替换文件不会热重载，必要时完整重启 DSH。macOS 助手源码改动后宿主下次启动会重新编译 app；浏览器半体更新后重建 `lib/` 并刷新设置页。
+- 设计与计划：`docs/superpowers/specs/2026-12-29-plugin-settings-tab-design.md`、`docs/superpowers/plans/2026-12-29-plugin-settings-tab.md`。
+- 自动门：`build`、`probe`、`verify-host`（`settings persisted=true`）、`verify-client-bundle`（0.4.0-rc.1 双槽位与旧版/缺失/非法版本仅 `settings.section`）、`verify-helper-resolve`、`verify-lang`（122 项）全部 PASS。
+- desktop profile：通过 `plugin_manager remove_bundle` 与 `install_bundle` 安装本地 link bundle；profile 依赖为 `link:D:/Liu/Desktop/mk-dsh-plugins/dsh-selection-assistant`；插件管理器报告 `version: 0.2.6`、`enabled: true`、`application: applied`。
+- 未完成：DSH 0.4.0-rc.1 浏览器内视觉验收（CUA 授权请求超时）。`/selection-assistant/state` 未带会话鉴权返回 401，符合鉴权预期。

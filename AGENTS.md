@@ -62,7 +62,7 @@
 
 ## 6. 当前状态
 
-最新发布 0.2.5：修复 macOS 每次 DSH 启动重复弹辅助功能权限提示。当前桌面 profile 安装与验证记录见 `references/verification.md` 与 `handoff/`。浏览器半体已保留系统设置入口，并在 DSH 0.4.0+ 追加插件页设置入口；Node 验证门已通过，DSH 0.4.0-rc.1 实机视觉验收待用户重装本地 bundle 后确认（当前 profile 安装的是 0.2.5）。
+最新发布 0.2.6：DSH 0.4.0 及以上新增插件页「设置」标签页入口，系统设置入口保留。desktop profile 已安装本地 link bundle（0.2.6，`application: applied`），Node 验证门已通过；浏览器内视觉验收待用户完成。安装与验证记录见 `references/verification.md` 与 `handoff/`。
 
 ## 7. 参考
 

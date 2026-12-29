@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.2.6 (2026-12-29)
+
+为 DSH 0.4.0 及以上增加插件页「设置」标签页入口。
+
+### 新增
+
+- 浏览器半体读取 `window.__DSH_BOOT__.release.version`；DSH 0.4.0 及以上在保留系统设置入口的同时注册 `plugins.bundle.config`。
+- 设置页增加嵌入模式：插件页不重复显示标题，保留保存状态；系统设置页保持原样。
+
+### 验证
+
+- `build`、`probe`、`verify-host`、`verify-client-bundle`、`verify-helper-resolve`、`verify-lang`（122 项）全部 PASS。
+- desktop profile 安装本地 link bundle，插件管理器报告 `version: 0.2.6`、`application: applied`；浏览器内视觉验收待用户完成。
+
 ## 0.2.5 (2026-11-15)
 
 修复 macOS 每次启动重复弹出辅助功能权限提示。
