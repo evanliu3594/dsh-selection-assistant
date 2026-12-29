@@ -118,6 +118,7 @@ try {
     platformSupported: () => true,
     platformReason: () => '',
     openPermissions: async () => {},
+    openInputMonitoring: async () => {},
     onSettingsSaved: () => {},
   }
   // The host writes HelperConfigPath itself; suppress the AX prompt for this run.

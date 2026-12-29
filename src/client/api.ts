@@ -162,6 +162,19 @@ export const api = {
     await call<{ ok: true }>('/helper/open-permissions', { method: 'POST', body: {} })
   },
 
+  /** Open the macOS Input Monitoring pane for the 27.3 event-tap path. */
+  async openInputMonitoring(): Promise<void> {
+    await call<{ ok: true }>('/helper/open-input-monitoring', { method: 'POST', body: {} })
+  },
+
+  /**
+   * Ask the macOS helper to clear its stale Accessibility record and prompt.
+   * @returns nothing; a failure rejects with the host's {@link ApiFailure}.
+   */
+  async requestAccessibility(): Promise<void> {
+    await call<{ ok: true }>('/helper/request-accessibility', { method: 'POST', body: {} })
+  },
+
   /**
    * Ask the helper to show the toolbar and result window with sample text.
    * @param text - sample text the result window renders.

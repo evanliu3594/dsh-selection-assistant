@@ -576,7 +576,82 @@ Windows 仍待实机验收：pin 叠窗的真实鼠标交互、多屏混合 DPI�
 
 0.2.5 的权限提示修复通过实机验收。beta 版本与本记录对应的主分支 0.2.5 代码一致；版本号保持 0.2.5，beta 标记不进入主分支。
 
-## 18. 版本验证摘要（2026-12-29 从 AGENTS.md §6 移入）
+
+## 18. macOS 0.2.6 npm 安装后辅助功能授权修复（2026-12-21）
+
+执行环境：macOS 27.2 arm64、Swift 6.4.2、DSH desktop profile。复现前 profile 依赖为 npm 的 `dsh-selection-assistant@^0.2.5`。
+
+### 18.1 现象与根因
+
+- 2026-12-21 21:05（本地）改用 npm 包安装后，plugin.log 出现 `building macOS helper with swiftc`（21:05:23）。21:07:55 新 helper 启动（pid 44810），日志报 `缺少辅助功能权限，等待用户授权`；进程存活，helper 状态为 error。
+- 系统 TCC.db 的 Accessibility 记录：`client=com.evanliu3594.dsh-selection-assistant.helper`、`auth_value=2`（allowed）、`last_modified=2026-11-16T13:33:26Z`，`csreq` 解出的 requirement 是 `cdhash H"0984da5361d3817f6fcec950baf1810634e6bfbe"`。
+- 当前 npm 安装目录下重建的 app 的 designated requirement 是 `cdhash H"dc045279aad5b7e0d63bdbcc3e72faa281d3df47"`。两者不同：系统设置里旧授权行仍然显示允许，但 `AXIsProcessTrusted` 为 false。
+- 0.2.5 把启动检查改成 `prompt: false` 后不会发系统授权请求，状态卡只提供「打开辅助功能设置」。npm 安装目录的 helper app 是首次用 swiftc 编译的，cdhash 必然与旧 link 安装的不同；其他用户首次安装或每次升级也会遇到同一个机制。
+
+### 18.2 修复
+
+- Swift：`Permissions.codeDirectoryHash()` 用 Security 读取自身 cdhash。`AppController.maybePromptAccessibilityForNewBuild()` 在启动的初始权限检查之后运行：当前 cdhash 与 `helper-state.json` 的 `accessibilityPromptedCdhash` 不同且未授权时，先执行 `tccutil reset Accessibility <bundleId>`，再调用带 prompt 的 `AXIsProcessTrustedWithOptions`，并记录当前 cdhash。同一个 cdhash 之后只做静默检查；`--no-permission-prompt` / `SuppressPermissionPrompt` 跳过这次自动请求。
+- 新增 helper 命令 `request-accessibility`（command.json）和宿主路由 `POST /selection-assistant/helper/request-accessibility`。设置页未授权状态下新增「重新授权」按钮；它清旧记录并再次发系统授权请求，保留「打开辅助功能设置」入口。
+- 版本号与 macOS Info.plist 对齐到 0.2.6；接口文档 `references/contracts.md` 补了新路由、命令和状态字段。
+
+### 18.3 验证
+
+- `node scripts/build.mjs`（`ESBUILD_BINARY` 指向已安装的 esbuild）PASS；`probe`、`verify-host`（新增 request-accessibility 路由断言）、`verify-client-bundle`、`verify-lang`（122 项）PASS。
+- 直接调用 `HelperManager.requestAccessibility()`（临时 dataDir，helper-state.pid 用当前进程）：写出 `command.json`，`type=request-accessibility`；PASS。
+- `sh scripts/build-macos-helper.sh --universal` PASS：0.2.6，`x86_64 + arm64`，codesign 校验通过，CDHash `48f6d192c35d798bb606848c4b99d985e632d07f`。
+- `node scripts/verify-macos-helper.mjs --skip-build` PASS：selftest、LaunchServices 启动、权限 error 帧、预览 SSE、健康退出。该验证用 `SuppressPermissionPrompt` 闭掉真实 TCC 弹窗，验证不到弹窗本身。
+- `node scripts/verify-host-macos.mjs --skip-build` PASS：真实 HelperManager 启动 app、收到 error + accessibility denied、预览 SSE、SIGTERM 停止。
+- `npm pack --dry-run`：66 个文件、286.1 kB，确认不含 `helper/macos/bin/`；npm 安装后的首次启动仍会编译 helper 并触发一次新 cdhash 授权。
+
+### 18.4 待人工验收
+
+- 0.2.6 安装或更新后的首次启动：日志应出现 `已清除旧的辅助功能授权记录` 与 `已发起辅助功能授权请求`，系统弹窗出现；打开开关后状态卡应在数秒内变「运行中」，长按 Control 可触发。
+- 设置页「重新授权」按钮走真实 helper 命令的链路（verify-host 只验证了宿主路由与 stub，verify-macos-helper 没有发该命令）。
+- 本会话用 `plugin_manager` 变更安装等待审批超时，未把 0.2.6 热装进当前 profile；已授权机器的端到端验证待完成。
+
+
+## 19. macOS 27.3 权限拆分与零权限服务入口（2026-12-26）
+
+执行环境：macOS 27.3 (26C62)、arm64、Swift 6.4.4。`0.2.7` 改了 helper 源码并重建，因此当前 ad-hoc cdhash 改变，旧授权不再有效；状态为 `scope=none`。
+
+### 19.1 权限模型
+
+- Apple 的 macOS 27.3 发布说明（Privacy & Security）把原来的 Device Control and Data Access 拆为 System & App Protection Override 和 Accessibility，并新增按 App 选取、每次询问与透明度指示。来源：https://developer.apple.com/documentation/macos-release-notes/macos-27_3-release-notes.md ，https://developer.apple.com/news/?id=oqng0zjk ，https://support.apple.com/en-us/149699 。
+- 中文界面实测名称取自系统 `/System/Library/ExtensionKit/Extensions/SecurityPrivacyExtension.appex/Contents/Resources/Localizable.loctable` 的 `zh_CN`：`系统与 App 保护覆盖`、`无障碍`、`输入监控`、`选取 App`、`始终`、`先请求许可`、`覆盖系统保护`、`控制整台 Mac 和所有 App`。
+- 第三方 27.3 实测（仅作行为参考）：普通 App 调 `AXIsProcessTrustedWithOptions(prompt: true)` 不再弹框；按 App 授权把记录写到 kTCCServiceAccessibilityPerTarget，`AXIsProcessTrusted()` 只要任意 App 被允许就为真，必须用 `kAXTrustedCheckOptionTargetBundleIdentifier` 查具体目标；`AXUIElementCreateSystemWide` 在部分授权下返回 -25204，app 级 `AXUIElementCreateApplication(pid)` 可用或返回 -25211；`CGEventPost` 到 HID 被丢弃，`postToPid` 可向已授权 App 发送；监听键盘的事件 tap 还需要 Input Monitoring。来源：https://github.com/CapSoftware/Cap/pull/4424 ，https://github.com/TypeWhisper/typewhisper-mac/issues/2054 ，https://github.com/linearmouse/linearmouse/issues/1562 ，https://github.com/siracusa/EventTapSlowness 。
+
+### 19.2 本机无授权探针（PermProbe.app，2026-12-26）
+
+- `AXIsProcessTrusted=false`、listen=false、post=false、screen=false；`kAXTrustedCheckTargetAllApplications=false`；对 Edge 的 per-target 检查=false；app 级 `kAXFocusedUIElementAttribute` 返回 -25211。
+- `CGEvent.tapCreate` 的 listenOnly tap 对 mouse / keys / all 返回非 nil；defaultTap 全部返回 nil。listenOnly 创建成功不代表能收到事件；按第三方结果，监听键盘要 Input Monitoring。
+- 独立签名的 `PermProbe.app` 启动时没有出现任何授权弹窗。
+
+### 19.3 零权限 Services 探针与端到端
+
+- `ServiceProbe.app` 的 Info.plist 声明 NSServices；设置 servicesProvider 与 NSUpdateDynamicServices() 后，`NSPerformService("ServiceProbe Echo", pb)` 返回 true，helper 回调收到 `Hello 划词服务测试`，全程无 TCC 权限。
+- 0.2.7 的 helper bundle 用 `lsregister -dump` 确认已登记 service `用划词助手处理所选文字…`、`message=handleSelectionService`、0.2.7。
+- 用 `/tmp/dsh-service-e2e.mjs` 起真实 helper 与 mock 宿主，再用 `NSPerformService("用划词助手处理所选文字…", pb)` 传 13 个字；helper.log 出现 `触发 [service] app=划词助手 chars=13`，`SERVICE E2E PASS`。
+- selftest 的 step 0 改走 `controller.handleServicePasteboard`（独立 NSPasteboard），`selftest-result.json` 的 `serviceOk=true`，后续点击、pin、缩放、叠窗、SSE 断言保持。
+
+### 19.4 代码与大验证
+
+- `SelectionMonitor.swift`：新增 `Permissions.modernSnapshot()`、`allApplicationsTrusted()`、`targetTrusted(bundleId:)`；`sendCmdC(toPid:)` 和 `postKey(..., toPid:)`。
+- `AppController.swift`：27.3 的 `checkModernPermission` 上报 `permissions.scope` / `permissions.inputMonitoring`；`scope=some` 必须有输入监控才装 tap、触发前按目标 bundle 检查、先用 app 级 AX 选区再 `postToPid`；`scope=all` 保持旧路径。27.3 不自动 tccutil reset / prompt。新增 `SelectionServicesProvider`、`handleServicePasteboard`、`triggerServiceSelection`。
+- `build-macos-helper.sh`：Info.plist 加 `NSServices` + `handleSelectionService`，生成 `en.lproj` 与 `zh-Hans.lproj/ServicesMenu.strings`，app 版本 0.2.7。
+- `contract` / 宿主 / 设置页：`permissions.inputMonitoring`、`permissions.scope`，`helper/open-input-monitoring` 路由与状态卡新文案。
+- `node scripts/build.mjs`、`probe`、`verify-host`（新增权限字段和路由断言）、`verify-client-bundle`、`verify-lang`（122 项）PASS。
+- `sh scripts/build-macos-helper.sh` PASS（arm64 13.1，0.2.7，673904 字节）；`node scripts/verify-macos-helper.mjs --skip-build` PASS（selftest `ok=true`、`serviceOk=true`、normal mode 状态 `scope=none,inputMonitoring=false,accessibility=false`、预览 SSE）；`node scripts/verify-host-macos.mjs --skip-build` PASS（真实 HelperManager 收到相同权限状态，预览 SSE，SIGTERM 回收）。
+- `verify-helper-resolve.mjs` 是 Windows 专用，在 macOS 上会因候选解析不同失败，本机没有把它算作门禁。
+
+### 19.5 待人工验收
+
+- 在 macOS 27.3 系统设置给 `SelectionAssistant` 选「选取 App」（只勾一个浏览器或 TextEdit），再允许「输入监控」，确认状态卡变为「运行中 + 已允许“选取 App”」。
+- 在已选 App 内拖选后长按 Control：应走 app 级 AX 选区或 postToPid 的 ⌘C，日志有 `触发 [ctrl-longpress] ... chars=…`，没有 `未取到文本`。
+- 在未选 App 内长按 Control：应被跳过并记录“不在选取 App 列表”。
+- 服务菜单在真实右键菜单/快捷键里出现，选区文字能显示工具栏并完成 model 请求。
+- 全量「覆盖系统保护」路径的旧行为回归（代码保持旧路径，未实机测试）。
+
+## 20. 版本验证摘要（2026-12-29 从 AGENTS.md §6 移入）
 
 0.2.5 修复 macOS 每次 DSH 启动重复弹辅助功能权限提示：helper 启动检查改为静默模式，权限由设置页引导用户主动授予。0.2.4 在 0.2.3 基础上修复远程控制/合成输入下的触发与取词；Windows 实机已验证，已推送 `main`（`ff306c0`），macOS 端补上远程注入 Ctrl 与 AX 取词兜底，验证见下。0.2.3 新增翻译语言设置与本地预判；0.2.2 新增 Windows PowerShell 5.1 兜底；0.2.1 已合并到 `main`，并已安装进 desktop profile（Windows 实机，`application: applied`）。Windows 0.1.0 行为保留，0.2.1 新增结果窗几何固化与多窗口堆叠，两端均已实现。
 
@@ -643,6 +718,24 @@ macOS 0.2.5 权限提示修复（2026-11-15，macOS 27.2 arm64、Swift 6.4.2）�
 macOS 0.2.3 兼容验证（2026-11-10，macOS 27.2 arm64、Swift 6.4.2、Node 26.13.0）：
 
 - 拉取 `main` 到 `90782ed`，`package.json` 版本 0.2.3；0.2.2/0.2.3 没有改 macOS 助手源码。
-- 用户初步视觉确认（2026-12-29）：插件详情页的「设置」标签/菜单已出现（用户原话为「模型详情页」，按上下文理解为划词助手插件详情页）；用户确认可通过插件页设置修改参数；保存状态、切换草稿、停用插件后的入口消失等交互项待确认。
+- 通用门 PASS：`build`、`probe`、`verify-host`、`verify-client-bundle`、`verify-lang`（122 项）。
+- 已授权机器上用 `--skip-build` 跑 macOS 验证：`verify-macos-helper` PASS（ready、accessibility true、selftest 全 true、sessionCount=2）；`verify-host-macos` PASS（status running、预览 SSE、SIGTERM 回收）。
+- 当前 macOS 设置 `简体中文/English` 在内存中迁移为 `zh/en`；首次保存后落盘为语言代码。
+- 合成真实取词测试：正式助手日志 `触发 [ctrl-longpress] app=SelectionTriggerTest chars=59`，事件 tap 与 ⌘C 取词均正常。
+- 2026-11-10 19:01 重启后宿主加载 0.2.3；19:01 与 19:07 在 DeepSeek Harness 窗口真实触发 134/136 字符，translate SSE 完成。
+- 2026-11-10 19:18 通过插件管理器完成热卸载/热重装（`application: applied`）；profile 依赖恢复 `link:`，状态路由 200，助手 running，权限 granted；用户设置与 TCC 授权保留；全程未重启 DSH、未重建 app。
+- 2026-11-11 已对齐 macOS app 版本：`CFBundleShortVersionString=0.2.3`，二进制为 `x86_64 + arm64` universal，codesign 校验通过。重建改变 ad-hoc 签名，辅助功能授权需要重新添加。
+
+待人工验收：macOS 真实应用（浏览器/TextEdit）拖选与长按 Control、两端 pin 叠窗与几何恢复、深色主题、多屏/混合 DPI、真实 DeepSeek 端到端。
+
+注意：macOS 辅助功能授权无法由 agent 代授予。重新编译 app 会改变 ad-hoc 签名，授权可能需要重新勾选。宿主 `src/` 改动后，用 `plugin_manager` 移除并重新安装 bundle 可即时生效（本次实测 `application: applied`）；直接替换文件不会热重载，必要时完整重启 DSH。macOS 助手源码改动后宿主下次启动会重新编译 app；浏览器半体更新后重建 `lib/` 并刷新设置页。
+
+## 21. 0.2.8 DSH 0.4.0+ 插件页设置入口验证（2026-12-29）
+
+- 设计与计划：`docs/superpowers/specs/2026-12-29-plugin-settings-tab-design.md`、`docs/superpowers/plans/2026-12-29-plugin-settings-tab.md`。
+- 自动门：`build`、`probe`、`verify-host`、`verify-client-bundle`（0.4.0-rc.1 双槽位与旧版/缺失/非法版本仅 `settings.section`）、`verify-helper-resolve`、`verify-lang`（122 项）全部 PASS。合并远端 macOS 0.2.6/0.2.7 后重跑见 commit 记录。
+- desktop profile：通过 `plugin_manager remove_bundle` 与 `install_bundle` 安装本地 link bundle；profile 依赖为 `link:D:/Liu/Desktop/mk-dsh-plugins/dsh-selection-assistant`；插件管理器报告 `enabled: true`、`application: applied`。功能验证时本地版本为 0.2.6，合并 main 的 macOS 0.2.6/0.2.7 后发布版本为 0.2.8。
+- 用户初步视觉确认（2026-12-29）：插件详情页的「设置」标签/菜单已出现；用户确认可通过插件页设置修改参数。
 - 停用再启用复测（2026-12-29）：用户停用组件行与 bundle 后只重新启用 bundle，组件行仍保留 `disabled: true`，宿主未加载、`/selection-assistant/state` 返回 404；通过 `plugin_manager set_plugin include:selection-assistant enabled=true` 清除覆盖后日志出现 0.2.6 loading，状态路由恢复 401（未鉴权），helper running。
-- 用户最终目视确认（2026-12-29 21:47）：停用再启用插件后设置页面会重新出现；确认可以推送 0.2.6 更新。
+- 用户最终目视确认（2026-12-29 21:47）：停用再启用插件后设置页面会重新出现；确认可以推送更新。
+- 备查：CUA 授权请求超时未完成浏览器内自动视觉验收。

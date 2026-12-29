@@ -30,5 +30,5 @@ node scripts/verify-host-macos.mjs      # 真实 HelperManager 启动 app + 预�
 - 在 DSH shell 里跑 `verify-host.mjs` 若出现挂起（loopback 与端点交互的沙箱限制），改用后台方式执行；脚本自身以 `process.exit` 收尾。
 - 浏览器半体没有浏览器内点击验证：产物注册面 + jsdom 冒烟已覆盖，视觉验收留给用户。
 - Windows 全局钩子的真实注入需交互式桌面会话：`helper/selftest.ps1 -RequireRealHook`。agent 会话为低完整性令牌，普通 selftest 该项 SKIP。
-- macOS 的辅助功能授权无法由 agent 代授予：自动验证覆盖编译、窗口渲染、SSE、LaunchServices 启动与健康退出；真实拖选取词与 ⌘C 需人工在系统设置授权后验收。
+- macOS 的系统授权无法由 agent 代授予（27.2 及以前为辅助功能；27.3 为系统与 App 保护覆盖 + 输入监控）：自动验证覆盖编译、窗口渲染、SSE、LaunchServices 启动与健康退出，以及 selftest 的零权限服务入口；真实授权、拖选取词与 ⌘C 需人工验收。
 - 安装后的完整链路验证记录见 `references/verification.md`。

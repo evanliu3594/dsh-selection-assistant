@@ -17,7 +17,13 @@ import { join } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { SettingsStore } from './settings.js'
 import { LlmBridge, type DefaultModelServiceLike, type LlmServiceLike } from './llm.js'
-import { BUNDLE_VERSION, HelperManager, openAccessibilitySettings, type SubprocessServiceLike } from './helper.js'
+import {
+  BUNDLE_VERSION,
+  HelperManager,
+  openAccessibilitySettings,
+  openInputMonitoringSettings,
+  type SubprocessServiceLike,
+} from './helper.js'
 import { ActionServer, createSettingsHandler, type ServerDeps, type WebServerLike } from './server.js'
 import { PluginLogger } from './log.js'
 import { ROUTE_PREFIX, type HelperStatus, type Settings } from './contract.js'
@@ -116,6 +122,7 @@ export function apply(rawCtx: unknown, config: Config = {}): void {
       return '划词助手支持 Windows 10/11 与 macOS 13.1 及以上。'
     },
     openPermissions: () => openAccessibilitySettings(),
+    openInputMonitoring: () => openInputMonitoringSettings(),
     onSettingsSaved: (next: Settings) => {
       logger.setLevel(next.advanced.logLevel)
       llm.invalidate()
@@ -193,7 +200,13 @@ export function apply(rawCtx: unknown, config: Config = {}): void {
 export { SettingsStore, sanitizeSettings, mergePatch } from './settings.js'
 export { createDefaultSettings } from './contract.js'
 export { LlmBridge, buildActionPrompt, interpretChunk, toLlmError } from './llm.js'
-export { HelperManager, BUNDLE_VERSION, helperKindForPlatform, openAccessibilitySettings } from './helper.js'
+export {
+  HelperManager,
+  BUNDLE_VERSION,
+  helperKindForPlatform,
+  openAccessibilitySettings,
+  openInputMonitoringSettings,
+} from './helper.js'
 export { ActionServer, buildState, createSettingsHandler, settingsRoutePaths } from './server.js'
 export { PluginLogger } from './log.js'
 export { PREVIEW_TEXT, ROUTE_PREFIX } from './contract.js'

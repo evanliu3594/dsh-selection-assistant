@@ -28,6 +28,7 @@ import type {
   HelperConfig,
   HelperKind,
   HelperStatus,
+  PermissionScope,
   Settings,
 } from './contract.js'
 import type { PluginLogger } from './log.js'
@@ -70,9 +71,9 @@ function readVersion(): string {
   try {
     const raw: unknown = JSON.parse(readFileSync(join(PACKAGE_ROOT, 'package.json'), 'utf8'))
     const version = (raw as { version?: unknown }).version
-    return typeof version === 'string' ? version : '0.2.5'
+    return typeof version === 'string' ? version : '0.2.7'
   } catch {
-    return '0.2.5'
+    return '0.2.7'
   }
 }
 
@@ -106,6 +107,10 @@ export interface HelperManagerOptions {
 /** Accessibility permission as tracked from helper status frames. */
 export interface HelperPermissionState {
   accessibility: AccessibilityPermission
+  /** macOS 27.3+: Input Monitoring state reported with the status frame. */
+  inputMonitoring?: AccessibilityPermission
+  /** macOS 27.3+: scope of System & App Protection Override. */
+  scope?: PermissionScope
 }
 
 /** Native runtime this platform uses. */
@@ -213,11 +218,10 @@ function newestMtime(directory: string): number {
   return newest
 }
 
-/** Open the macOS Accessibility pane; the helper cannot grant TCC permission itself. */
-export async function openAccessibilitySettings(): Promise<void> {
-  if (process.platform !== 'darwin') throw new Error('只有 macOS 需要辅助功能权限。')
+/** Open one macOS Privacy & Security pane; the helper cannot grant the permission itself. */
+async function openPrivacyPane(anchor: string): Promise<void> {
   await new Promise<void>((resolveOpen, rejectOpen) => {
-    const child = spawn('open', ['x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility'], {
+    const child = spawn('open', [`x-apple.systempreferences:com.apple.preference.security?${anchor}`], {
       stdio: 'ignore',
     })
     child.once('error', error => {
@@ -228,6 +232,18 @@ export async function openAccessibilitySettings(): Promise<void> {
       else rejectOpen(new Error(`打开系统设置失败（code=${String(code ?? 'null')}）。`))
     })
   })
+}
+
+/** Open the macOS Accessibility / System & App Protection Override pane. */
+export async function openAccessibilitySettings(): Promise<void> {
+  if (process.platform !== 'darwin') throw new Error('只有 macOS 需要辅助功能权限。')
+  await openPrivacyPane('Privacy_Accessibility')
+}
+
+/** Open the macOS Input Monitoring pane used by the 27.3 event-tap path. */
+export async function openInputMonitoringSettings(): Promise<void> {
+  if (process.platform !== 'darwin') throw new Error('只有 macOS 需要输入监控权限。')
+  await openPrivacyPane('Privacy_ListenEvent')
 }
 
 /** Helper process manager. */
@@ -274,7 +290,17 @@ export class HelperManager {
 
   /** Record the Accessibility permission from a helper status frame. */
   setAccessibility(granted: boolean): void {
-    this.permissionsState = { accessibility: granted ? 'granted' : 'denied' }
+    this.permissionsState = { ...this.permissionsState, accessibility: granted ? 'granted' : 'denied' }
+  }
+
+  /** Record the macOS 27.3+ Input Monitoring permission from a status frame. */
+  setInputMonitoring(granted: boolean): void {
+    this.permissionsState = { ...this.permissionsState, inputMonitoring: granted ? 'granted' : 'denied' }
+  }
+
+  /** Record the macOS 27.3+ System & App Protection Override scope. */
+  setPermissionScope(scope: PermissionScope): void {
+    this.permissionsState = { ...this.permissionsState, scope }
   }
 
   /** Absolute path of the native helper entry point, kept for diagnostics. */
@@ -967,11 +993,28 @@ export class HelperManager {
   /** Ask the helper to show a preview toolbar and result window. */
   preview(text: string): void {
     if (!this.isHelperAlive()) throw new Error('助手进程未在运行，请先启动。')
-    const command: HelperCommand = { id: randomUUID(), type: 'preview', text }
+    this.writeCommand({ id: randomUUID(), type: 'preview', text })
+    this.options.logger.info('preview command written')
+  }
+
+  /**
+   * Ask the macOS helper to clear a stale Accessibility grant and prompt again.
+   * Ad-hoc helpers are trusted by cdhash. Rebuilding after an npm install or
+   * update leaves a record that still looks granted but no longer matches, so
+   * `tccutil reset` is required before macOS will accept a new grant.
+   */
+  requestAccessibility(): void {
+    if (this.kind !== 'swift') throw new Error('只有 macOS 需要辅助功能授权。')
+    if (!this.isHelperAlive()) throw new Error('助手进程未在运行，请先重启助手。')
+    this.writeCommand({ id: randomUUID(), type: 'request-accessibility' })
+    this.options.logger.info('accessibility request command written')
+  }
+
+  /** Atomically replace the helper's command file. */
+  private writeCommand(command: HelperCommand): void {
     const temporary = `${this.commandFile}.tmp`
     writeFileSync(temporary, `${JSON.stringify(command, null, 2)}\n`, 'utf8')
     renameSync(temporary, this.commandFile)
-    this.options.logger.info('preview command written')
   }
 
   /** Kill the helper and clear every timer; safe to call twice. */

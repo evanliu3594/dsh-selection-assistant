@@ -35,6 +35,17 @@ final class StateStore {
         return (x, y)
     }
 
+    /// cdhash for which the helper has already shown its automatic permission
+    /// prompt. Kept across launches so a denied prompt does not repeat.
+    var accessibilityPromptedCdhash: String? {
+        values["accessibilityPromptedCdhash"] as? String
+    }
+
+    func setAccessibilityPromptedCdhash(_ cdhash: String) {
+        values["accessibilityPromptedCdhash"] = cdhash
+        save()
+    }
+
     func setResultOrigin(x: Double, y: Double) {
         values["resultX"] = (x * 10).rounded() / 10
         values["resultY"] = (y * 10).rounded() / 10

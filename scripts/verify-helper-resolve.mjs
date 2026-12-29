@@ -74,6 +74,7 @@ const deps = {
   platformSupported: () => true,
   platformReason: () => '',
   openPermissions: async () => {},
+  openInputMonitoring: async () => {},
   onSettingsSaved: () => {},
 }
 let actionServer
