@@ -214,3 +214,4 @@ cd "$PROFILE" && node ~/.dsh/dsh-runtimes/dsh-primary-runtime/dependencies/pnpm/
 - 全程未重启 DSH，未重建 macOS app，未重新授权辅助功能。
 
 详细运行时日志见 [verification.md](verification.md) §14。
+13. **停用组件行会留下 disabled 覆盖**。组件行停用会把 `- id: selection-assistant disabled: true` 写入 profile `cordis.patch.yml`；bundle 开关只改 bundles 列表。需要重新打开组件行开关（或用 `plugin_manager` 对 `include:selection-assistant` 执行 `set_plugin enabled=true`），否则宿主插件不加载，`/selection-assistant/*` 返回 404。

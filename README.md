@@ -151,6 +151,7 @@ macOS:   ~/.dsh/selection-assistant/
 | 现象 | 处理 |
 |---|---|
 | 设置里没有「划词助手」入口 | 完整重启 DSH；设置页由启动时装配的浏览器产物提供，刷新页面不够。DSH 0.4.0 及以上可同时检查 插件（Plugins）→ 划词助手 → 设置标签页 |
+| 停用组件行后再启用插件，设置页或接口返回 404 | 组件行停用会在 profile `cordis.patch.yml` 留下 `disabled: true`，重新启用 bundle 不会清除。打开插件详情页的组件行开关，或用 `plugin_manager action=set_plugin target=include:selection-assistant enabled=true` |
 | Windows 状态卡提示找不到 PowerShell | 设置 → 高级 → 助手路径，填 `(Get-Command pwsh).Source` 的输出；没有 PowerShell 7 时填 `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe` |
 | macOS 状态卡提示「需要辅助功能权限」 | 点「打开辅助功能设置」，勾选 SelectionAssistant（可能显示“划词助手”）；权限已勾选仍失败时删除旧条目并重新添加；不行就重启助手 |
 | 每次启动 DSH 都弹辅助功能提示 | 0.2.5 起启动只静默检查；确认 helper app 已是 0.2.5，必要时重启助手。旧版 helper 会在每次启动时请求权限 |

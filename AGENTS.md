@@ -62,7 +62,7 @@
 
 ## 6. 当前状态
 
-最新发布 0.2.6：DSH 0.4.0 及以上新增插件页「设置」标签页入口，系统设置入口保留。desktop profile 已安装本地 link bundle（0.2.6，`application: applied`），Node 验证门已通过；用户已初步视觉确认设置入口出现在插件详情页；完整交互验收待确认。安装与验证记录见 `references/verification.md` 与 `handoff/`。
+最新发布 0.2.6：DSH 0.4.0 及以上新增插件页「设置」标签页入口，系统设置入口保留。desktop profile 已安装本地 link bundle（0.2.6，`application: applied`），Node 验证门已通过；用户已初步确认插件详情页设置入口并验证可修改参数；组件行停用残留覆盖已定位并恢复；完整交互验收待确认。安装与验证记录见 `references/verification.md` 与 `handoff/`。
 
 ## 7. 参考
 
