@@ -30,7 +30,7 @@
 | ⑦ | 每个动作一次独立模型调用，temperature 全局 | 与 Cherry 一致；暂不做多轮会话 |
 | ⑧ | 双平台：Windows 10/11 + macOS 13.1+ | 两个平台各有原生助手；其他系统插件不崩，设置页显示原因。macOS 需要辅助功能授权 |
 | ⑨ | 不做「引用到 DSH 会话」与「Ask Agent」 | 需要 DSH 会话写入通道，超出本次范围；README 已写明 |
-| ⑩ | 设置页入口按 DSH 版本切换：0.4.0+ 只注册 `plugins.bundle.config`（key 为包名），0.2.x/0.3.0 只注册 `settings.section` | 兼容旧版，同时把 0.4.0+ 设置页放进插件页「设置」标签；实施计划见 `docs/superpowers/plans/2026-12-29-plugin-settings-tab.md` |
+| ⑩ | 系统设置入口保留；DSH 0.4.0+ 追加注册 `plugins.bundle.config`（key 为包名），在插件页「设置」标签页显示同一设置页 | 设置页暂时保留；插件页入口按启动图版本判断；实施计划见 `docs/superpowers/plans/2026-12-29-plugin-settings-tab.md` |
 
 ## 3. 接口与文件归属
 
@@ -62,7 +62,7 @@
 
 ## 6. 当前状态
 
-最新发布 0.2.5：修复 macOS 每次 DSH 启动重复弹辅助功能权限提示。当前桌面 profile 安装与验证记录见 `references/verification.md` 与 `handoff/`。浏览器半体按 DSH 启动图版本选择设置入口的改造已确认设计，实施见 `docs/superpowers/plans/2026-12-29-plugin-settings-tab.md`。
+最新发布 0.2.5：修复 macOS 每次 DSH 启动重复弹辅助功能权限提示。当前桌面 profile 安装与验证记录见 `references/verification.md` 与 `handoff/`。浏览器半体保留系统设置入口并在 DSH 0.4.0+ 追加插件页设置入口的改造已确认设计，实施见 `docs/superpowers/plans/2026-12-29-plugin-settings-tab.md`。
 
 ## 7. 参考
 

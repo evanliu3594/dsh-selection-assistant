@@ -1,29 +1,31 @@
-# 插件页「设置」标签页迁移设计
+# 插件页「设置」标签页接入设计
 
 日期：2026-12-29
-状态：已确认
+状态：已确认（范围调整：系统设置入口保留；仅 DSH 0.4.0 及以上新增插件页入口）
 
 ## 结论
 
-在 DSH 0.4.0 及以上版本，把「划词助手」设置页放到插件页（Plugins → 划词助手 → 设置标签页）。DSH 0.2.x 与 0.3.0 保留系统设置入口。浏览器半体读取 DSH 启动图中的发布版本，选择注册槽位。宿主、HTTP 路由、设置文件和助手进程都不改动。
+在 DSH 0.4.0 及以上版本，保留 DSH 设置 → 划词助手入口，同时新增插件页（Plugins → 划词助手 → 设置标签页）入口，两处显示同一设置页。DSH 0.2.x 与 0.3.0 保持仅系统设置入口。浏览器半体读取 DSH 启动图中的发布版本，仅在 0.4.0 及以上追加注册 `plugins.bundle.config`。宿主、HTTP 路由、设置文件和助手进程都不改动。
 
 ## 背景
 
 - 已安装的 DSH 0.4.0-rc.1 在插件详情页为已安装组合包显示「设置」和「概览」标签页。「设置」标签页依次渲染 `plugins.bundle.config`、被组合包或组件行认领的 `settings.section`、`plugins.bundle.settings`、包含的组件列表。
 - 本插件当前只在 `src/client/index.tsx` 注册 `settings.section`（id 为 `selection-assistant`，order 为 30）。0.4.0 插件页的「设置」标签页没有本插件的设置内容，用户看到空标签页。
-- 系统设置列出全部 `settings.section` 条目，没有隐藏选项。要让 0.4.0 的系统设置不再出现本插件，必须在 0.4.0 跳过该注册。
-- 0.2.x 与 0.3.0 只有系统设置入口，没有 `plugins.bundle.config` 槽位。
+- 用户要求暂时保留系统设置入口。0.4.0 插件页只渲染显式注册的槽位，所以新增插件页入口需要额外注册 `plugins.bundle.config`，同时继续注册 `settings.section`。系统设置继续列出本插件，这是预期行为。
+- 同一组合包注册 `plugins.bundle.config` 后，插件页「设置」标签页渲染该配置；`settings.section` 仍显示在系统设置。
+- 0.2.x 与 0.3.0 没有 `plugins.bundle.config` 槽位，只保留系统设置入口。
 
 ## 目标
 
 1. DSH 0.4.0 及以上的插件页「设置」标签页直接显示完整设置页，保存状态可见，保存行为保持不变。
-2. DSH 0.4.0 及以上的系统设置不再列出「划词助手」入口。
-3. DSH 0.2.x、0.3.0 保留现有系统设置入口和页面行为。
+2. 所有版本（含 DSH 0.4.0 及以上）保留现有系统设置入口和页面行为。
+3. DSH 0.2.x、0.3.0 不新增插件页入口，继续使用系统设置入口。
 4. 宿主接口、设置文件、助手进程不改动，不提高最低 DSH 版本。
 
 ## 非目标
 
 - 不新增设置项，不改变保存协议、HTTP 路由、契约字段。
+- 不移除或隐藏系统设置入口。
 - 不把设置页挂到其他插件的页面，不改插件页其他标签的行为。
 - 不修改 DSH 本体或其 profile 配置。
 - 不在本设计中发布新版本或调整 CHANGELOG 的版本号。
@@ -39,25 +41,23 @@
 
 ## 方案比较
 
-### A. `plugins.bundle.config` 加版本判断（采用）
+### A. 保留 `settings.section`，0.4.0 及以上追加 `plugins.bundle.config`（采用）
 
-0.4.0 及以上注册 `plugins.bundle.config`，key 用包名 `dsh-selection-assistant`。设置页显示在插件页「设置」标签页正文，位于组件列表之前。旧版本继续注册 `settings.section`。
+所有版本继续注册 `settings.section`；版本判断为 0.4.0 及以上时，额外注册 `plugins.bundle.config`，key 用包名 `dsh-selection-assistant`。插件页「设置」标签页在组件列表之前显示同一设置页，系统设置入口保持不变。
 
-优点：插件管理页按包名直接渲染这个槽位；不需要判断 subject；与现有 `SettingsPage` 的注入方式最接近。
+优点：满足保留系统设置入口的要求；插件管理页按包名直接渲染这个槽位；不需要判断 subject；与现有 `SettingsPage` 的注入方式最接近。
 
-### B. `plugins.bundle.settings` 加版本判断
+### B. 0.4.0 及以上改用 `plugins.bundle.config`，删除 `settings.section`
 
-0.4.0 及以上注册 `plugins.bundle.settings` 列表槽。组件需要检查 `subject.pkg.name === 'dsh-selection-assistant'`，对无关组合包返回 null。
+会移除 0.4.0 及以上的系统设置入口，与当前要求冲突。旧版本需要的回退逻辑也更多。
 
-缺点：多一层 subject 过滤；槽位语义是“补充设置”，本插件没有其他 bundle 表单。
+### C. 追加 `plugins.bundle.settings` 列表槽
 
-### C. 用 `ctx.slots.spec()` 或等待槽位声明来探测版本
+组件需要检查 `subject.pkg.name === 'dsh-selection-assistant'`，对无关组合包返回 null。槽位语义是“补充设置”，本插件没有其他 bundle 表单，代码比 A 多一层过滤。
 
-插件管理页和本插件的客户端加载顺序没有保证。启动时探测槽位可能得到假阴性，需要等待或超时，行为不稳定。
+### D. 用 `ctx.slots.spec()` 探测槽位或由宿主返回版本
 
-### D. 由宿主返回 DSH 版本
-
-需要新增宿主字段或查询请求，浏览器注册变成异步，还要处理请求失败。本设计不需要宿主配合。
+插件管理页和本插件的客户端加载顺序没有保证，启动时探测槽位可能得到假阴性。宿主返回版本需要新增字段或请求，注册变成异步。两者都不采用。
 
 ## 设计细节
 
@@ -67,30 +67,19 @@
 
 解析规则：
 
-| 输入 | 路径 |
+| 输入 | 行为 |
 |---|---|
-| `0.4.0-rc.1` | 新路径 |
-| `0.4.0` | 新路径 |
-| `0.3.0` | 旧路径 |
-| `0.2.5` | 旧路径 |
-| 字段缺失、非字符串或格式不匹配 | 旧路径 |
+| `0.4.0-rc.1` | 注册 `settings.section`，并追加 `plugins.bundle.config` |
+| `0.4.0` | 注册 `settings.section`，并追加 `plugins.bundle.config` |
+| `0.3.0` | 仅注册 `settings.section` |
+| `0.2.5` | 仅注册 `settings.section` |
+| 字段缺失、非字符串或格式不匹配 | 仅注册 `settings.section` |
 
-判断条件：主版本大于 0，或主版本为 0 且次版本大于等于 4。字段缺失或解析失败时走旧路径，保证任何版本都能找到设置入口。
+判断条件：主版本大于 0，或主版本为 0 且次版本大于等于 4。字段缺失或解析失败时不追加插件页入口，系统设置入口始终保留。
 
 ### 2. 槽位注册
 
-新路径：
-
-```ts
-ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
-  name: 'plugins.bundle.config',
-  key: 'dsh-selection-assistant',
-  locale: 'selection-assistant',
-  inject: () => ({ t, api }),
-}, PluginSettingsPage))
-```
-
-旧路径保持现有注册：
+所有版本保留现有注册：
 
 ```ts
 ctx.slots.inject('settings.section', () => ctx.slots.register({
@@ -103,7 +92,18 @@ ctx.slots.inject('settings.section', () => ctx.slots.register({
 }, SettingsPage))
 ```
 
-两条路径只注册其中一个。样式和本地化字典在两条路径都注册。
+版本判断为真时追加：
+
+```ts
+ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
+  name: 'plugins.bundle.config',
+  key: 'dsh-selection-assistant',
+  locale: 'selection-assistant',
+  inject: () => ({ t, api }),
+}, PluginSettingsPage))
+```
+
+样式和本地化字典只注册一次，两条槽位注册共用同一个 `t` 与 `api`。
 
 ### 3. 页面嵌入
 
@@ -111,7 +111,7 @@ ctx.slots.inject('settings.section', () => ctx.slots.register({
 
 `SettingsPage` 增加可选的 `embedded` 属性：
 
-- 非嵌入模式保持现有页头：标题、副标题和保存状态。
+- 非嵌入模式保持现有页头：标题、副标题和保存状态，用于系统设置入口。
 - 嵌入模式省略标题和副标题。保存状态阶段不为 idle 时，在页面顶部右对齐显示。
 - 加载、加载失败、正常三种状态共用同一个页头渲染函数，嵌入模式在三种状态下都不显示重复标题。
 - 页面宽度沿用 `sa-root` 的 760px 上限。新增 `.sa-embedded-status` 只负责保存状态的右对齐布局。
@@ -121,23 +121,24 @@ ctx.slots.inject('settings.section', () => ctx.slots.register({
 
 | DSH 版本 | 注册槽位 | 用户可见位置 | 系统设置入口 |
 |---|---|---|---|
-| 0.4.0 及以上 | `plugins.bundle.config`（key 为包名） | 插件页 → 划词助手 → 设置 | 不显示 |
+| 0.4.0 及以上 | `settings.section` + `plugins.bundle.config`（key 为包名） | DSH 设置 → 划词助手；插件页 → 划词助手 → 设置 | 显示 |
 | 0.2.x、0.3.0 | `settings.section` | DSH 设置 → 划词助手 | 显示 |
 
 ## 验证
 
-- `scripts/verify-client-bundle.mjs` 分别用 `0.4.0-rc.1`、`0.3.0`、缺少 `release` 字段和非法版本字符串的启动图运行 `apply`，断言注册的槽位名、key 或 id、本地化字典。
+- `scripts/verify-client-bundle.mjs` 分别用 `0.4.0-rc.1`、`0.3.0`、缺少 `release` 字段和非法版本字符串的启动图运行 `apply`：新版本场景断言同时注册 `settings.section` 与 `plugins.bundle.config`；旧版本、缺失和非法场景只注册 `settings.section`。
 - 新路径组件以 `view: 'summary'` 调用时返回 null。
 - 全量命令：`node scripts/build.mjs`、`node scripts/probe.mjs`、`node scripts/verify-host.mjs`、`node scripts/verify-client-bundle.mjs`、`node scripts/verify-helper-resolve.mjs`、`node --experimental-strip-types scripts/verify-lang.mjs`。
-- 实机验收（DSH 0.4.0-rc.1 Desktop）：插件页 → 划词助手 → 设置标签页显示设置页；系统设置不再有划词助手；修改设置能保存；切到概览再返回草稿保留；停用插件后入口消失。
+- 实机验收（DSH 0.4.0-rc.1 Desktop）：插件页 → 划词助手 → 设置标签页显示设置页；系统设置仍有划词助手入口；修改设置能保存；切到概览再返回草稿保留；停用插件后两处入口消失。
 - 旧版本实机验证在当前机器无法完成，由注册分支测试覆盖。
 - 视觉验收由用户完成，符合项目现有的浏览器半体验收规则。
 
 ## 风险与边界
 
-- 版本判断依赖启动图字段。字段缺失或格式变化时回退旧路径，入口保留在系统设置。
+- 版本判断依赖启动图字段。字段缺失或格式变化时只保留系统设置入口，插件页入口不出现。
 - 未来 DSH 如果改名或移除 `plugins.bundle.config`，插件页将不再显示设置页，需要更新槽位注册。注册测试会锁定当前约定的槽位名。
-- 本机只有 DSH 0.4.0-rc.1。旧版本只验证了注册分支，真实旧版页面的视觉行为沿用现有代码。
+- 本机只有 DSH 0.4.0-rc.1。旧版本只验证注册分支，真实旧版页面的视觉行为沿用现有代码。
+- 保留 `settings.section` 后，插件页组件行如果出现「配置」控件，属于 DSH 对 `settings.section` 的既有认领行为，本次不处理。
 
 ## 实现者需知
 
