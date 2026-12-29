@@ -1,10 +1,12 @@
 /**
  * dsh-selection-assistant — browser half: the 划词助手 settings page.
  *
- * Registers one `settings.section` entry (id `selection-assistant`, order 30)
- * and injects the page stylesheet. Components never touch `ctx`: the page and
- * its sections receive `{ t, api }` through the registration's inject face,
- * exactly like the rest of the settings shell.
+ * Registers the `settings.section` entry (id `selection-assistant`, order 30)
+ * on every DSH release. DSH 0.4.0 and later additionally register
+ * `plugins.bundle.config` for the Plugins page Settings tab. Injects the page
+ * stylesheet. Components never touch `ctx`: the page and its sections receive
+ * `{ t, api }` through the registration's inject face, exactly like the rest
+ * of the settings shell.
  *
  * Exports are named-only on purpose: a default export here would make the
  * loader discard this namespace, `inject` included.
@@ -46,6 +48,29 @@ function attachStyles(): () => void {
 }
 
 /**
+ * Read the DSH release version published in the web boot graph.
+ * @returns the release version string, or undefined when absent.
+ */
+function readReleaseVersion(): string | undefined {
+  const boot = (window as unknown as { __DSH_BOOT__?: { release?: { version?: unknown } } }).__DSH_BOOT__
+  return typeof boot?.release?.version === 'string' ? boot.release.version : undefined
+}
+
+/**
+ * Whether this DSH release renders the Plugins page bundle configuration slot.
+ * @param version - DSH release version from the boot graph.
+ * @returns true for 0.4.x and later, including prereleases.
+ */
+function usesBundleConfigSlot(version: string | undefined): boolean {
+  if (typeof version !== 'string') return false
+  const match = /^(\d+)\.(\d+)/.exec(version)
+  if (match === null) return false
+  const major = Number(match[1])
+  const minor = Number(match[2])
+  return major > 0 || (major === 0 && minor >= 4)
+}
+
+/**
  * Client plugin body.
  * @param ctx - client root context.
  */
@@ -65,6 +90,18 @@ export function apply(ctx: Context): void {
       label: () => t('section'),
       // Declaring the namespace gives every entry the framework's locale seat, so
       // a language switch re-renders this page with fresh copy.
+      locale: NS,
+      inject: () => ({ t, api }),
+    },
+    SettingsPage,
+  ))
+
+  if (!usesBundleConfigSlot(readReleaseVersion())) return
+
+  client.slots.inject('plugins.bundle.config', () => client.slots.register(
+    {
+      name: 'plugins.bundle.config',
+      key: 'dsh-selection-assistant',
       locale: NS,
       inject: () => ({ t, api }),
     },
