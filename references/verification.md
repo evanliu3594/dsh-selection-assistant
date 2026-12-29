@@ -575,3 +575,82 @@ Windows 仍待实机验收：pin 叠窗的真实鼠标交互、多屏混合 DPI�
 ### 17.4 结论
 
 0.2.5 的权限提示修复通过实机验收。beta 版本与本记录对应的主分支 0.2.5 代码一致；版本号保持 0.2.5，beta 标记不进入主分支。
+
+## 18. 版本验证摘要（2026-12-29 从 AGENTS.md §6 移入）
+
+0.2.5 修复 macOS 每次 DSH 启动重复弹辅助功能权限提示：helper 启动检查改为静默模式，权限由设置页引导用户主动授予。0.2.4 在 0.2.3 基础上修复远程控制/合成输入下的触发与取词；Windows 实机已验证，已推送 `main`（`ff306c0`），macOS 端补上远程注入 Ctrl 与 AX 取词兜底，验证见下。0.2.3 新增翻译语言设置与本地预判；0.2.2 新增 Windows PowerShell 5.1 兜底；0.2.1 已合并到 `main`，并已安装进 desktop profile（Windows 实机，`application: applied`）。Windows 0.1.0 行为保留，0.2.1 新增结果窗几何固化与多窗口堆叠，两端均已实现。
+
+macOS 验证结果（2026-11-06，macOS 27.2 arm64、Swift 6.4.2）：
+
+- 构建：`sh scripts/build-macos-helper.sh` PASS（arm64 13.1，646944 字节）。
+- 助手自测：PASS；`ok/clicked/pinToggled/resizeOk/stackOk/done` 全 true，`sessionCount=2`。
+- 助手端到端：`node scripts/verify-macos-helper.mjs` PASS（LaunchServices、权限 error 帧、预览 SSE、截图、健康退出）。
+- 宿主管线：`node scripts/verify-host-macos.mjs` PASS（真实 HelperManager 构建启动、UserDefaults、预览动作、SIGTERM 回收）。
+- 通用门：`probe`、`verify-host`、`verify-client-bundle` PASS。
+- 权限归属与 0.2.0 相同：`open` 启动 app 的 responsible pid 是自己、AX trust=false。
+- 自动化验证数据目录在系统临时目录；LaunchServices app 读取 Desktop 下配置会触发“桌面文件夹”TCC，生产 `~/.dsh` 不受影响。
+
+Windows 0.2.1（2026-11-06 Windows 实机补测）：
+
+- 结果窗列表、每窗 Stream、pin 叠窗与未 pin 原位、`resultX/resultY` 已实现。
+- `helper/selftest.ps1` PASS=22 SKIP=1 FAIL=0，多窗口断言（旧窗保留、同尺寸、偏移 `-24,+24`）通过；几何专项测试 PASS。
+- 实机修复：`Show-ResultWindow` 的 `$win.Activate()` 返回值泄漏进函数输出，导致结果流无法启动；改为 `[void]$win.Activate()`（提交 `07c8ac9`）。
+- 运行中插件已通过 `plugin_manager remove_bundle` + `install_bundle` 升级到 0.2.1（`application: applied`）；预览窗拖动/缩放后 `helper-state.json` 写入 `resultX/resultY/resultWidth/resultHeight`，下一个结果窗 rect 与保存值一致。
+- 待实机验收：pin 叠窗真实交互、多屏混合 DPI、重启后的几何恢复、真实划词端到端。
+
+Windows 0.2.2（2026-11-06 Windows 实机验证）：
+
+- 双运行时兜底：`pwsh` 7 优先，未安装时使用 `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe`；设置页状态卡显示运行环境。
+- 三组自测 PASS=22 SKIP=1 FAIL=0：7 宿主+7 助手、7 宿主+5.1 助手、5.1 宿主+5.1 助手；两运行时 `helper.log` 均无 ERROR。
+- 与 0.2.1 基线断言逐条一致；`probe`、`verify-host`、`verify-client-bundle`、`verify-helper-resolve` PASS；构建产物哈希可重复。
+- C# 5、UTF-8 BOM、`Get-NowMs`/`Clock.NowMs` 的约束已写入 §5。
+- 待人工验收：真实桌面 5.1 全局钩子/SendInput、5.1 多屏混合 DPI 与深色主题、宿主真实 spawn 5.1 的实机安装链路。
+
+Windows 0.2.3（2026-11-06 Windows 实机验证）：
+
+- 设置页新增「翻译语言」区：目标语言默认取本机显示语言，备选语言默认 English；旧设置显示名自动迁移为语言代码。
+- 本地预判模块 `src/lang.ts`：源语言已知时按 target/fallback 分流；target == fallback 且源语言是 target 时不调用模型，SSE 返回 `error`（code=language-overlap，message=目标语言与源语言重叠）；unknown 交给模型。
+- `verify-lang` 122 项、全部 node 门、`helper/selftest.ps1` PASS；独立验证 248 项，重叠路径 prepareCall=0。
+- 实机安装 0.2.3：旧设置迁移为 `zh/en`；切到 `en/en` 后英文 action 返回 meta + error；恢复 `zh/en`。
+- 待人工验收：真实模型对 unknown 文本的兜底、设置页真实渲染与下拉交互、结果窗显示该错误。
+
+Windows 0.2.4（2026-11-13 Windows 实机验证）：
+
+- 触发：钩子只忽略助手自身 `SendInput`（`dwExtraInfo` 标记 `SELa`）；ToDesk 注入的键鼠事件按用户输入处理。
+- 取词：常规 `SendInput Ctrl+C` 读不到文字时，依次尝试 `WM_COPY` 和 `PostMessage Ctrl+C`。
+- ToDesk 远程 + Zed：拖选 23 个字符后长按 Ctrl 成功触发；日志显示 `WM_COPY` 后 `PostMessage Ctrl+C` 取词成功。
+- PS7.7.0 与 PS5.1.19041.6456 下 `Add-Type` 编译 PASS；三个 `.ps1` 解析 0 错误。
+- 待人工验收：其他远程控制工具、Zed 以外应用、剪贴板被占用场景。
+
+macOS 0.2.4 远程注入验证（2026-11-14，macOS 27.2 arm64、Swift 6.4.2）：
+
+- 事件 tap 继续只忽略助手自身合成事件；ToDesk 等外部注入的键鼠事件按用户输入处理。
+- remote-control 只发 Ctrl `keyDown/keyUp`、不发 `flagsChanged` 时，归一化为状态事件后长按可触发。
+- 鼠标事件带 Control 标志、没有单独键盘状态时，鼠标松开也能启动长按。
+- `⌘C` 取不到文字时，追加读取前台元素的 `kAXSelectedTextAttribute`；合成测试取到 95 字符。
+- 构建：`sh scripts/build-macos-helper.sh --universal` PASS；app 版本 0.2.4，`x86_64 + arm64`，codesign PASS。
+- `verify-macos-helper --skip-build` PASS（selftest、预览 SSE、健康退出）；重建后辅助功能授权为 false，需人工重新添加。
+
+macOS 0.2.5 权限提示修复（2026-11-15，macOS 27.2 arm64、Swift 6.4.2）：
+
+- 根因：helper 每次启动都调用 `AXIsProcessTrustedWithOptions(prompt: true)`；TCC 未授权时每次 DSH 启动都会重新弹系统框。
+- 修复：启动检查改为 `AXIsProcessTrusted` 静默检查；权限由设置卡「打开辅助功能设置」引导用户主动添加。
+- 对照 Cherry Studio：主应用签名稳定，启动只查 `isTrustedAccessibilityClient(false)`，用户主动开启或点「去设置」时才请求权限。本项目 helper 是 ad-hoc 签名，重建后仍需重新授权。
+- 本机 `security find-identity -v -p codesigning` 为 0 个有效身份，无法实现稳定签名；后续发布需 Developer ID 或改变权限归属架构。
+- app 0.2.5 universal 构建、codesign、`verify-macos-helper --skip-build`、`probe`、`verify-host`、`verify-client-bundle`、`verify-lang` PASS；未授权状态只上报 error，不再自动弹 TCC 框。
+- 2026-11-15 `0.2.5-beta` 实机验收：删除辅助功能授权并重启 DSH，无系统弹框，helper 保持 error；重新授权后数秒内恢复，长按 Control 立即触发。beta 验收记录见 `references/verification.md` §17。
+
+macOS 0.2.3 兼容验证（2026-11-10，macOS 27.2 arm64、Swift 6.4.2、Node 26.13.0）：
+
+- 拉取 `main` 到 `90782ed`，`package.json` 版本 0.2.3；0.2.2/0.2.3 没有改 macOS 助手源码。
+- 通用门 PASS：`build`、`probe`、`verify-host`、`verify-client-bundle`、`verify-lang`（122 项）。
+- 已授权机器上用 `--skip-build` 跑 macOS 验证：`verify-macos-helper` PASS（ready、accessibility true、selftest 全 true、sessionCount=2）；`verify-host-macos` PASS（status running、预览 SSE、SIGTERM 回收）。
+- 当前 macOS 设置 `简体中文/English` 在内存中迁移为 `zh/en`；首次保存后落盘为语言代码。
+- 合成真实取词测试：正式助手日志 `触发 [ctrl-longpress] app=SelectionTriggerTest chars=59`，事件 tap 与 ⌘C 取词均正常。
+- 2026-11-10 19:01 重启后宿主加载 0.2.3；19:01 与 19:07 在 DeepSeek Harness 窗口真实触发 134/136 字符，translate SSE 完成。
+- 2026-11-10 19:18 通过插件管理器完成热卸载/热重装（`application: applied`）；profile 依赖恢复 `link:`，状态路由 200，助手 running，权限 granted；用户设置与 TCC 授权保留；全程未重启 DSH、未重建 app。
+- 2026-11-11 已对齐 macOS app 版本：`CFBundleShortVersionString=0.2.3`，二进制为 `x86_64 + arm64` universal，codesign 校验通过。重建改变 ad-hoc 签名，辅助功能授权需要重新添加。
+
+待人工验收：macOS 真实应用（浏览器/TextEdit）拖选与长按 Control、两端 pin 叠窗与几何恢复、深色主题、多屏/混合 DPI、真实 DeepSeek 端到端。
+
+注意：macOS 辅助功能授权无法由 agent 代授予。重新编译 app 会改变 ad-hoc 签名，授权可能需要重新勾选。宿主 `src/` 改动后，用 `plugin_manager` 移除并重新安装 bundle 可即时生效（本次实测 `application: applied`）；直接替换文件不会热重载，必要时完整重启 DSH。macOS 助手源码改动后宿主下次启动会重新编译 app；浏览器半体更新后重建 `lib/` 并刷新设置页。
