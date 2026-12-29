@@ -1,57 +1,61 @@
 # Changelog
 
-## 0.2.8 (2026-12-29)
+## 0.2.6 (2026-12-29)
+
+合并 DSH 0.4.0+ 插件页设置入口、macOS 27.3 权限拆分与零权限服务入口、macOS npm 安装后的辅助功能授权恢复。
+
+### DSH 0.4.0+ 插件页设置入口
 
 为 DSH 0.4.0 及以上增加插件页「设置」标签页入口。
 
-### 新增
+#### 新增
 
 - 浏览器半体读取 `window.__DSH_BOOT__.release.version`；DSH 0.4.0 及以上在保留系统设置入口的同时注册 `plugins.bundle.config`。
 - 设置页增加嵌入模式：插件页不重复显示标题，保留保存状态；系统设置页保持原样。
 
-### 验证
+#### 验证
 
 - `build`、`probe`、`verify-host`、`verify-client-bundle`、`verify-helper-resolve`、`verify-lang`（122 项）全部 PASS。
-- desktop profile 安装本地 link bundle，插件管理器报告 `application: applied`（合并 main 后发布版本为 0.2.8）；用户已确认插件详情页出现设置入口、可修改参数，以及停用再启用后设置页面恢复。
+- desktop profile 安装本地 link bundle，插件管理器报告 `application: applied`；用户已确认插件详情页出现设置入口、可修改参数，以及停用再启用后设置页面恢复。
 
-## 0.2.7 (2026-12-26)
+### macOS 27.3 权限拆分与零权限服务入口
 
 适配 macOS 27.3 权限拆分，并新增零权限服务菜单入口。
 
-### 新增
+#### 新增
 
 - macOS 服务菜单「用划词助手处理所选文字…」：系统把选中文字直接交给 helper，不申请 TCC 权限、不模拟 ⌘C、不安装事件 tap。可在 系统设置 → 键盘 → 键盘快捷键… → 服务 里给它设快捷键。
 - macOS 27.3 按 App 授权：支持「系统与 App 保护覆盖 → 选取 App」（只勾选需要的 App）+「输入监控」。helper 上报 `permissions.scope` 和 `permissions.inputMonitoring`，只对列表中的 App 触发；部分授权下先用 app 级 AX 选区，再用 `CGEvent.postToPid` 发 ⌘C。
 - 设置页显示 27.3 的授权范围（`scope`），新增「打开系统与 App 保护覆盖」与「打开输入监控设置」按钮和 `helper/open-input-monitoring` 路由。
 
-### 变更
+#### 变更
 
 - macOS 27.3 起不再自动 `tccutil reset` 或请求授权；该流程只保留给 27.2 及以前。27.3 状态卡提示在「系统与 App 保护覆盖」中手动添加，并在重建后移除旧项重新添加。
 - 权限状态帧新增 `permissions.inputMonitoring` 与 `permissions.scope`（27.3+，可选）。
-- helper app 版本 0.2.7。
+- helper app 版本 0.2.6。
 
-### 验证
+#### 验证
 
 - `build`、`probe`、`verify-host`（新增权限字段与路由断言）、`verify-client-bundle`、`verify-lang` PASS。
-- macOS 0.2.7 构建、selftest（`serviceOk=true`）、`verify-macos-helper --skip-build`、`verify-host-macos --skip-build` PASS。
+- macOS 0.2.6 构建、selftest（`serviceOk=true`）、`verify-macos-helper --skip-build`、`verify-host-macos --skip-build` PASS。
 - `NSPerformService` 调用真实 helper 的服务入口，`helper.log` 出现 `触发 [service] app=划词助手 chars=13`。
 - 待人工验收：macOS 27.3 的「选取 App」+「输入监控」授权、长按 Control 真实链路和 full-scope 旧路径回归。
 
-## 0.2.6 (2026-12-21)
+### macOS npm 安装后辅助功能授权恢复
 
 修复 macOS 从 npm 安装或更新后辅助功能授权静默失效、长按无法唤起。
 
-### 根因
+#### 根因
 
 macOS 的辅助功能授权按 ad-hoc 签名的 cdhash 记录。npm 包首次加载会用 swiftc 重建 helper，cdhash 改变；TCC 里旧的 allowed 记录仍指向旧 cdhash，系统设置看起来还是打开的。0.2.5 的静默检查不再发授权请求，`AXIsProcessTrusted` 保持 false。
 
-### 修复
+#### 修复
 
 - helper 对每个新 cdhash 自动执行一次 `tccutil reset Accessibility <bundleId>`，再用带 prompt 的 `AXIsProcessTrustedWithOptions` 请求授权；记录在 `helper-state.json` 的 `accessibilityPromptedCdhash`，同一 cdhash 后续启动保持静默。
 - 设置页未授权状态新增「重新授权」；新路由 `POST /selection-assistant/helper/request-accessibility` 写 `request-accessibility` 命令，让 helper 清旧记录并重新请求系统授权。
 - 状态卡未授权文案说明重建会改变 ad-hoc 签名，并保留「打开辅助功能设置」。
 
-### 验证
+#### 验证
 
 - `probe`、`verify-host`（含新路由断言）、`verify-client-bundle`、`verify-lang` PASS。
 - 0.2.6 macOS universal 构建、codesign、`verify-macos-helper --skip-build` PASS。

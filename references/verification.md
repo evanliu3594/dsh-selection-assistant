@@ -612,7 +612,7 @@ Windows 仍待实机验收：pin 叠窗的真实鼠标交互、多屏混合 DPI�
 
 ## 19. macOS 27.3 权限拆分与零权限服务入口（2026-12-26）
 
-执行环境：macOS 27.3 (26C62)、arm64、Swift 6.4.4。`0.2.7` 改了 helper 源码并重建，因此当前 ad-hoc cdhash 改变，旧授权不再有效；状态为 `scope=none`。
+执行环境：macOS 27.3 (26C62)、arm64、Swift 6.4.4。`0.2.6` 改了 helper 源码并重建，因此当前 ad-hoc cdhash 改变，旧授权不再有效；状态为 `scope=none`。
 
 ### 19.1 权限模型
 
@@ -629,7 +629,7 @@ Windows 仍待实机验收：pin 叠窗的真实鼠标交互、多屏混合 DPI�
 ### 19.3 零权限 Services 探针与端到端
 
 - `ServiceProbe.app` 的 Info.plist 声明 NSServices；设置 servicesProvider 与 NSUpdateDynamicServices() 后，`NSPerformService("ServiceProbe Echo", pb)` 返回 true，helper 回调收到 `Hello 划词服务测试`，全程无 TCC 权限。
-- 0.2.7 的 helper bundle 用 `lsregister -dump` 确认已登记 service `用划词助手处理所选文字…`、`message=handleSelectionService`、0.2.7。
+- 0.2.6 的 helper bundle 用 `lsregister -dump` 确认已登记 service `用划词助手处理所选文字…`、`message=handleSelectionService`、0.2.6。
 - 用 `/tmp/dsh-service-e2e.mjs` 起真实 helper 与 mock 宿主，再用 `NSPerformService("用划词助手处理所选文字…", pb)` 传 13 个字；helper.log 出现 `触发 [service] app=划词助手 chars=13`，`SERVICE E2E PASS`。
 - selftest 的 step 0 改走 `controller.handleServicePasteboard`（独立 NSPasteboard），`selftest-result.json` 的 `serviceOk=true`，后续点击、pin、缩放、叠窗、SSE 断言保持。
 
@@ -637,10 +637,10 @@ Windows 仍待实机验收：pin 叠窗的真实鼠标交互、多屏混合 DPI�
 
 - `SelectionMonitor.swift`：新增 `Permissions.modernSnapshot()`、`allApplicationsTrusted()`、`targetTrusted(bundleId:)`；`sendCmdC(toPid:)` 和 `postKey(..., toPid:)`。
 - `AppController.swift`：27.3 的 `checkModernPermission` 上报 `permissions.scope` / `permissions.inputMonitoring`；`scope=some` 必须有输入监控才装 tap、触发前按目标 bundle 检查、先用 app 级 AX 选区再 `postToPid`；`scope=all` 保持旧路径。27.3 不自动 tccutil reset / prompt。新增 `SelectionServicesProvider`、`handleServicePasteboard`、`triggerServiceSelection`。
-- `build-macos-helper.sh`：Info.plist 加 `NSServices` + `handleSelectionService`，生成 `en.lproj` 与 `zh-Hans.lproj/ServicesMenu.strings`，app 版本 0.2.7。
+- `build-macos-helper.sh`：Info.plist 加 `NSServices` + `handleSelectionService`，生成 `en.lproj` 与 `zh-Hans.lproj/ServicesMenu.strings`，app 版本 0.2.6。
 - `contract` / 宿主 / 设置页：`permissions.inputMonitoring`、`permissions.scope`，`helper/open-input-monitoring` 路由与状态卡新文案。
 - `node scripts/build.mjs`、`probe`、`verify-host`（新增权限字段和路由断言）、`verify-client-bundle`、`verify-lang`（122 项）PASS。
-- `sh scripts/build-macos-helper.sh` PASS（arm64 13.1，0.2.7，673904 字节）；`node scripts/verify-macos-helper.mjs --skip-build` PASS（selftest `ok=true`、`serviceOk=true`、normal mode 状态 `scope=none,inputMonitoring=false,accessibility=false`、预览 SSE）；`node scripts/verify-host-macos.mjs --skip-build` PASS（真实 HelperManager 收到相同权限状态，预览 SSE，SIGTERM 回收）。
+- `sh scripts/build-macos-helper.sh` PASS（arm64 13.1，0.2.6，673904 字节）；`node scripts/verify-macos-helper.mjs --skip-build` PASS（selftest `ok=true`、`serviceOk=true`、normal mode 状态 `scope=none,inputMonitoring=false,accessibility=false`、预览 SSE）；`node scripts/verify-host-macos.mjs --skip-build` PASS（真实 HelperManager 收到相同权限状态，预览 SSE，SIGTERM 回收）。
 - `verify-helper-resolve.mjs` 是 Windows 专用，在 macOS 上会因候选解析不同失败，本机没有把它算作门禁。
 
 ### 19.5 待人工验收
@@ -730,11 +730,11 @@ macOS 0.2.3 兼容验证（2026-11-10，macOS 27.2 arm64、Swift 6.4.2、Node 26
 
 注意：macOS 辅助功能授权无法由 agent 代授予。重新编译 app 会改变 ad-hoc 签名，授权可能需要重新勾选。宿主 `src/` 改动后，用 `plugin_manager` 移除并重新安装 bundle 可即时生效（本次实测 `application: applied`）；直接替换文件不会热重载，必要时完整重启 DSH。macOS 助手源码改动后宿主下次启动会重新编译 app；浏览器半体更新后重建 `lib/` 并刷新设置页。
 
-## 21. 0.2.8 DSH 0.4.0+ 插件页设置入口验证（2026-12-29）
+## 21. 0.2.6 DSH 0.4.0+ 插件页设置入口验证（2026-12-29）
 
 - 设计与计划：`docs/superpowers/specs/2026-12-29-plugin-settings-tab-design.md`、`docs/superpowers/plans/2026-12-29-plugin-settings-tab.md`。
-- 自动门：`build`、`probe`、`verify-host`、`verify-client-bundle`（0.4.0-rc.1 双槽位与旧版/缺失/非法版本仅 `settings.section`）、`verify-helper-resolve`、`verify-lang`（122 项）全部 PASS。合并远端 macOS 0.2.6/0.2.7 后重跑见 commit 记录。
-- desktop profile：通过 `plugin_manager remove_bundle` 与 `install_bundle` 安装本地 link bundle；profile 依赖为 `link:D:/Liu/Desktop/mk-dsh-plugins/dsh-selection-assistant`；插件管理器报告 `enabled: true`、`application: applied`。功能验证时本地版本为 0.2.6，合并 main 的 macOS 0.2.6/0.2.7 后发布版本为 0.2.8。
+- 自动门：`build`、`probe`、`verify-host`、`verify-client-bundle`（0.4.0-rc.1 双槽位与旧版/缺失/非法版本仅 `settings.section`）、`verify-helper-resolve`、`verify-lang`（122 项）全部 PASS。合并远端 macOS 修复与 27.3 适配后重跑 PASS。
+- desktop profile：通过 `plugin_manager remove_bundle` 与 `install_bundle` 安装本地 link bundle；profile 依赖为 `link:D:/Liu/Desktop/mk-dsh-plugins/dsh-selection-assistant`；插件管理器报告 `enabled: true`、`application: applied`。功能验证时本地版本为 0.2.6，发布版本为 0.2.6。
 - 用户初步视觉确认（2026-12-29）：插件详情页的「设置」标签/菜单已出现；用户确认可通过插件页设置修改参数。
 - 停用再启用复测（2026-12-29）：用户停用组件行与 bundle 后只重新启用 bundle，组件行仍保留 `disabled: true`，宿主未加载、`/selection-assistant/state` 返回 404；通过 `plugin_manager set_plugin include:selection-assistant enabled=true` 清除覆盖后日志出现 0.2.6 loading，状态路由恢复 401（未鉴权），helper running。
 - 用户最终目视确认（2026-12-29 21:47）：停用再启用插件后设置页面会重新出现；确认可以推送更新。

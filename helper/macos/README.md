@@ -134,7 +134,7 @@ node scripts/verify-host-macos.mjs --skip-build
 ## 已知限制
 
 - 系统授权无法由脚本代授予；27.3 的「选取 App」「输入监控」授权、真实拖选、长按 Control、⌘C 取词需人工验收。System Settings 列表里可能显示为“划词助手”。
-- 重新编译会改变 ad-hoc 签名，旧授权在 System Settings 里可能仍显示已勾选但不生效。27.2 及以前：0.2.6 起新 cdhash 首次启动会自动 `tccutil reset` 并发一次授权请求，状态卡可点「重新授权」；27.3：0.2.7 起不自动 reset，也不弹框，用户要在「系统与 App 保护覆盖」里移除旧项再添加。
+- 重新编译会改变 ad-hoc 签名，旧授权在 System Settings 里可能仍显示已勾选但不生效。27.2 及以前：0.2.6 起新 cdhash 首次启动会自动 `tccutil reset` 并发一次授权请求，状态卡可点「重新授权」；27.3：0.2.6 起不自动 reset，也不弹框，用户要在「系统与 App 保护覆盖」里移除旧项再添加。
 - 自动化验证的 config/data 目录放在系统临时目录。LaunchServices 启动的 app 读取仓库/桌面下的配置会触发 macOS「桌面文件夹」TCC，自动验证不要使用 Desktop 路径。
 - 深色主题、溢出菜单视觉、多屏混合 DPI 尚未逐项截图验收。
 - 取词优先使用剪贴板；部分沙箱应用可能忽略模拟的 ⌘C，此时尝试辅助功能选区，若应用不暴露选区则仍取不到文字。27.3 的「选取 App」授权下先读该 App 的 AX 选区，再向该 App 的 pid 发 ⌘C。

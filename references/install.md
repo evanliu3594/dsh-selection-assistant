@@ -160,7 +160,7 @@ tail -20 ~/.dsh/selection-assistant/helper.log
 
 正常状态应包含：
 
-- `version: "0.2.7"`
+- `version: "0.2.6"`
 - `helper.status: "running"`
 - `platform.permissions.accessibility: "granted"`（macOS）
 - `platform.permissions.scope` 为 `all` 或 `some`（macOS 27.3+）；`scope=some` 时 `platform.permissions.inputMonitoring` 也应为 `granted`
@@ -185,14 +185,14 @@ macOS 27.3 起，普通 App 不能弹这个授权框。首次安装或重建后�
 9. **卸载时助手会被停止**。这是正常行为；重装后宿主会重新写 `helper-config.json` 并用新端口启动助手。
 10. **macOS 重装不要重建 app**。重建会改变 ad-hoc 签名，辅助功能授权可能失效。仅卸载/重装插件不会重建 app，授权保持。
 11. **macOS app 必须用 LaunchServices 启动**。宿主用 `open -a SelectionAssistant.app` 启动；直接 spawn 内层二进制会把授权算到 DSH 头上。
-12. **授权可能显示旧签名**。TCC 按 ad-hoc 签名的 cdhash 判定；重建 helper 后旧行在系统设置里仍显示已勾选，但实际无效。27.2 及以前：0.2.6 起新 cdhash 会自动 `tccutil reset Accessibility ...` 并请求一次授权；也可点状态卡「重新授权」。27.3：0.2.7 起不自动 reset 或弹框，要在「系统与 App 保护覆盖」里移除旧项再添加。手动清理：`tccutil reset Accessibility com.evanliu3594.dsh-selection-assistant.helper`；27.3 还可用 `tccutil reset ListenEvent com.evanliu3594.dsh-selection-assistant.helper` 清输入监控。
+12. **授权可能显示旧签名**。TCC 按 ad-hoc 签名的 cdhash 判定；重建 helper 后旧行在系统设置里仍显示已勾选，但实际无效。27.2 及以前：0.2.6 起新 cdhash 会自动 `tccutil reset Accessibility ...` 并请求一次授权；也可点状态卡「重新授权」。27.3：0.2.6 起不自动 reset 或弹框，要在「系统与 App 保护覆盖」里移除旧项再添加。手动清理：`tccutil reset Accessibility com.evanliu3594.dsh-selection-assistant.helper`；27.3 还可用 `tccutil reset ListenEvent com.evanliu3594.dsh-selection-assistant.helper` 清输入监控。
 13. **验证脚本加 `--skip-build`**。已授权机器运行 `verify-macos-helper.mjs` 或 `verify-host-macos.mjs` 时，加该参数可避免重建 app、保住 TCC。
 14. **0.2.3 语言设置会迁移**。旧 `settings.json` 里的「简体中文 / English」在加载时转成 `zh / en`；首次保存后写回代码。不要在重装后手改回显示名。
 15. **端口和 token 每次启动都会变**。不要缓存旧的 `/selection-assistant/state` 端口；以当前 DSH URL 为准。
 16. **安装前先卸载同名包**。插件管理器对已安装的同名 bundle 会返回 `already-installed`；先移除再安装。
 17. **profile 文件权限是 600**。手动编辑后保持权限；DSH 和 pnpm 都以当前用户运行。
 18. **Windows 同样走插件管理器**。助手优先 PowerShell 7，缺失时回退 Windows PowerShell 5.1；Windows 没有 macOS TCC，但数据目录在 `%USERPROFILE%\.dsh\selection-assistant\`。
-19. **macOS app 版本元数据已对齐 0.2.7**。重新构建会改变 ad-hoc 签名，旧授权随之失效。
+19. **macOS app 版本元数据已对齐 0.2.6**。重新构建会改变 ad-hoc 签名，旧授权随之失效。
 20. **从 `link:` 切 npm 包前先清 junction**。旧的本地安装会在 `node_modules/dsh-selection-assistant` 留 junction；插件管理器直接装 npm 包时，pnpm 用 rename 覆盖这个 junction 会报 `ERR_PNPM_EPERM`，profile 被部分更新后 DSH 可能卡死。先卸载插件、完整重启 DSH，确认 junction 不存在，再安装 npm 包。
 21. **npm 包用白名单控制内容**。`package.json` 的 `files` 只列运行时需要的 helper 文件，`.npmignore` 兜底排除 `helper/preview/`、`helper/.selftest/`、`helper/macos/bin/` 等本地产物；发布前用 `npm pack --dry-run` 检查 tarball 清单。
 22. **27.2 及以前：0.2.6 起每个新 cdhash 自动请求一次辅助功能授权**。`helper-state.json` 的 `accessibilityPromptedCdhash` 记录已请求的 cdhash；首次安装、npm 安装或升级重建后，helper 自动 `tccutil reset` 并弹一次系统授权框。日常启动（cdhash 未变）保持静默。授权后 helper 在 1.5 秒内自动安装事件 tap。macOS 27.3 起没有自动请求，用户手动在「系统与 App 保护覆盖」里添加 App。

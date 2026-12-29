@@ -106,7 +106,7 @@ macOS 27.3 把原来的「设备控制与数据访问」拆成两项设置：「
 
 helper 使用 ad-hoc 签名。重新构建会改变它的 cdhash，旧授权在系统设置里可能仍显示为已勾选，实际已经失效。
 
-0.2.7 起，macOS 27.3 下不再自动执行 `tccutil reset`，也不再主动弹授权框。系统不允许普通 App 自己弹这个框。请到「系统与 App 保护覆盖」里移除旧的 SelectionAssistant 项，再按上面的步骤重新添加。需要手动清理时，在终端运行：
+0.2.6 起，macOS 27.3 下不再自动执行 `tccutil reset`，也不再主动弹授权框。系统不允许普通 App 自己弹这个框。请到「系统与 App 保护覆盖」里移除旧的 SelectionAssistant 项，再按上面的步骤重新添加。需要手动清理时，在终端运行：
 
 ```bash
 tccutil reset Accessibility com.evanliu3594.dsh-selection-assistant.helper
@@ -190,7 +190,7 @@ macOS:   ~/.dsh/selection-assistant/
 - 取词优先使用剪贴板；macOS 在模拟 ⌘C 失败时会回退读取辅助功能选区。macOS 27.3 的「选取 App」授权下先读该 App 的 AX 选区，再用 `postToPid` 发送 ⌘C。远程控制软件注入的输入已按用户输入处理；剪贴板被占用或应用不暴露选区时可能取不到文本。
 - 应用过滤在 Windows 按进程名匹配，在 macOS 按应用名、Bundle ID 或可执行文件名匹配。
 - macOS 从 App Store 或部分沙箱应用取词时，系统可能忽略模拟的 ⌘C。
-- macOS helper 是 ad-hoc 签名，每次重新编译会改变 cdhash 并让旧授权失效。0.2.7 起，macOS 27.3 不再自动 reset 或弹授权框：请在「系统与 App 保护覆盖」中移除旧项后重新添加。27.2 及以前仍沿用 0.2.6 的自动 reset 与授权请求。
+- macOS helper 是 ad-hoc 签名，每次重新编译会改变 cdhash 并让旧授权失效。0.2.6 起，macOS 27.3 不再自动 reset 或弹授权框：请在「系统与 App 保护覆盖」中移除旧项后重新添加。27.2 及以前仍沿用 0.2.6 的自动 reset 与授权请求。
 - macOS 27.3 的「选取 App」只对列表中勾选的应用生效；未勾选的应用不会触发长按 Control。所有应用都可用时选「覆盖系统保护」，或改用零权限的服务菜单。
 - 高级区「预览工具栏」需要助手进程正在运行。
 - macOS 宿主退出后，助手通过 `/v1/health` 检测到宿主消失并在约 6 秒内退出。
@@ -206,7 +206,7 @@ macOS:   ~/.dsh/selection-assistant/
 | 设置里没有「划词助手」入口 | 完整重启 DSH；设置页由启动时装配的浏览器产物提供，刷新页面不够。DSH 0.4.0 及以上可同时检查 插件（Plugins）→ 划词助手 → 设置标签页 |
 | 停用组件行后再启用插件，设置页或接口返回 404 | 组件行停用会在 profile `cordis.patch.yml` 留下 `disabled: true`，重新启用 bundle 不会清除。打开插件详情页的组件行开关，或用 `plugin_manager action=set_plugin target=include:selection-assistant enabled=true` |
 | Windows 状态卡提示找不到 PowerShell | 设置 → 高级 → 助手路径，填 `(Get-Command pwsh).Source` 的输出；没有 PowerShell 7 时填 `C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe` |
-| macOS 27.3 状态卡提示未授权 | 打开「系统与 App 保护覆盖」，添加 `SelectionAssistant` 并选「选取 App」，只勾选需要的 App；再到「输入监控」允许它，点「重启助手」。0.2.7 起不再自动弹授权框 |
+| macOS 27.3 状态卡提示未授权 | 打开「系统与 App 保护覆盖」，添加 `SelectionAssistant` 并选「选取 App」，只勾选需要的 App；再到「输入监控」允许它，点「重启助手」。0.2.6 起不再自动弹授权框 |
 | macOS 27.3 长按 Control 没反应 | 在「系统与 App 保护覆盖 → 选取 App」里加入当前 App；再确认「输入监控」里已允许 `SelectionAssistant`，然后点「重启助手」。也可以改用服务菜单入口 |
 | macOS 27.2 及以前提示「需要辅助功能权限」 | 点「重新授权」，按系统弹窗打开系统设置并打开 SelectionAssistant 开关；仍失败时点「打开辅助功能设置」手动添加 app，或重启助手 |
 | 每次启动 DSH 都弹辅助功能提示（27.2 及以前） | 0.2.6 起每个新 cdhash 只自动请求一次（授权前）；授权后不应再弹。反复弹时确认 helper app 已是 0.2.6 |
