@@ -645,3 +645,4 @@ macOS 0.2.3 兼容验证（2026-11-10，macOS 27.2 arm64、Swift 6.4.2、Node 26
 - 拉取 `main` 到 `90782ed`，`package.json` 版本 0.2.3；0.2.2/0.2.3 没有改 macOS 助手源码。
 - 用户初步视觉确认（2026-12-29）：插件详情页的「设置」标签/菜单已出现（用户原话为「模型详情页」，按上下文理解为划词助手插件详情页）；用户确认可通过插件页设置修改参数；保存状态、切换草稿、停用插件后的入口消失等交互项待确认。
 - 停用再启用复测（2026-12-29）：用户停用组件行与 bundle 后只重新启用 bundle，组件行仍保留 `disabled: true`，宿主未加载、`/selection-assistant/state` 返回 404；通过 `plugin_manager set_plugin include:selection-assistant enabled=true` 清除覆盖后日志出现 0.2.6 loading，状态路由恢复 401（未鉴权），helper running。
+- 用户最终目视确认（2026-12-29 21:47）：停用再启用插件后设置页面会重新出现；确认可以推送 0.2.6 更新。

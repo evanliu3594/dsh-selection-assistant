@@ -12,7 +12,7 @@
 ### 验证
 
 - `build`、`probe`、`verify-host`、`verify-client-bundle`、`verify-helper-resolve`、`verify-lang`（122 项）全部 PASS。
-- desktop profile 安装本地 link bundle，插件管理器报告 `version: 0.2.6`、`application: applied`；用户已初步视觉确认插件详情页出现设置入口，其余交互待确认。
+- desktop profile 安装本地 link bundle，插件管理器报告 `version: 0.2.6`、`application: applied`；用户已确认插件详情页出现设置入口、可修改参数，以及停用再启用后设置页面恢复。
 
 ## 0.2.5 (2026-11-15)
 
