@@ -643,9 +643,4 @@ macOS 0.2.5 权限提示修复（2026-11-15，macOS 27.2 arm64、Swift 6.4.2）�
 macOS 0.2.3 兼容验证（2026-11-10，macOS 27.2 arm64、Swift 6.4.2、Node 26.13.0）：
 
 - 拉取 `main` 到 `90782ed`，`package.json` 版本 0.2.3；0.2.2/0.2.3 没有改 macOS 助手源码。
-## 19. 0.2.6 DSH 0.4.0 插件页设置入口验证（2026-12-29）
-
-- 设计与计划：`docs/superpowers/specs/2026-12-29-plugin-settings-tab-design.md`、`docs/superpowers/plans/2026-12-29-plugin-settings-tab.md`。
-- 自动门：`build`、`probe`、`verify-host`（`settings persisted=true`）、`verify-client-bundle`（0.4.0-rc.1 双槽位与旧版/缺失/非法版本仅 `settings.section`）、`verify-helper-resolve`、`verify-lang`（122 项）全部 PASS。
-- desktop profile：通过 `plugin_manager remove_bundle` 与 `install_bundle` 安装本地 link bundle；profile 依赖为 `link:D:/Liu/Desktop/mk-dsh-plugins/dsh-selection-assistant`；插件管理器报告 `version: 0.2.6`、`enabled: true`、`application: applied`。
-- 未完成：DSH 0.4.0-rc.1 浏览器内视觉验收（CUA 授权请求超时）。`/selection-assistant/state` 未带会话鉴权返回 401，符合鉴权预期。
+- 用户初步视觉确认（2026-12-29）：插件详情页的「设置」标签/菜单已出现（用户原话为「模型详情页」，按上下文理解为划词助手插件详情页）；保存状态、切换草稿、停用插件后的入口消失等交互项待确认。
